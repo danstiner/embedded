@@ -22,20 +22,13 @@
 ## Code review findings (verified against source 2026-11-11)
 
 Correctness
-- [ ] `sensor_reading.cpp` `stcc4_push_compensation()`: the recal thread and the main loop
-      both fetch the SHT4x with no shared lock; the Zephyr sht4x driver has none of its own.
 - [ ] `src/bthome/co2_cal_svc.cpp`: the recalibration characteristic is unauthenticated, so
       anyone in BLE range can trigger a recal.
 - [ ] STCC4 non-zero status word: unclear what read status 0x0004 or 0x0104 means. The code
       now logs a warning and accepts the value (invalidation commented out), but `stcc4.h`
       still says such readings are discarded. Understand the status bits, then make the code
       and the header agree.
-- [ ] `sensor_reading.cpp` `stcc4_submit_op()`: lazy work-queue init and the busy check are
-      unlocked. Latent: only one trigger thread exists per binary (Matter or BTHome).
 
 Efficiency
-- [ ] `sensor_reading.cpp`: every CO2 read fetches the SHT4x a second time in
-      `stcc4_push_compensation()`; `sensor_read_cycle()` fetched it moments earlier.
-- [ ] `sensor_reading.cpp`: the 12 h post-factory-reset warm-up re-fetches the SHT4x and
-      rewrites compensation every cycle for a reading it discards.
-- [ ] `sensor_reading.cpp`: a 2 KB stack is permanently reserved for the recal work queue.
+- [ ] `sensor_reading.cpp`: the 12 h post-factory-reset warm-up rewrites compensation every
+      cycle for a reading it discards.
