@@ -431,7 +431,9 @@ int sensor_read_sht4x(sensor_state &state)
 	LOG_INF("SHT4x: T=%d.%02d°C", value.val1, value.val2 / 10000);
 
 	sensor_channel_get(sht4x, SENSOR_CHAN_HUMIDITY, &value);
-	state.sht4x.humidity_cPct = value.val1 * 100 + value.val2 / 10000;
+	/* The conversion spans -6..119 %RH; the SHT4x datasheet says to crop it to 0..100.
+	 * Below 0 the unsigned field would otherwise wrap to ~655 %. */
+	state.sht4x.humidity_cPct = CLAMP(value.val1 * 100 + value.val2 / 10000, 0, 10000);
 	LOG_INF("SHT4x: RH=%d.%02d%%", value.val1, value.val2 / 10000);
 
 	state.sht4x.valid = true;
