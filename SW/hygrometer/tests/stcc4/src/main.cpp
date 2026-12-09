@@ -130,6 +130,20 @@ ZTEST(stcc4_model, test_abort_cancels_conditioning_wait)
 		      STCC4_STEP_MEASURE);
 }
 
+ZTEST(stcc4_model, test_failed_factory_reset_discards)
+{
+	zassert_equal(cycle(STCC4_REQ_FACTORY_RESET), STCC4_STEP_BEGIN_FACTORY_RESET);
+	stcc4_abort(&ctl);
+	zassert_equal(ctl.discards_remaining, STCC4_BYPASS_DISCARDS);
+}
+
+ZTEST(stcc4_model, test_failed_recal_keeps_readings)
+{
+	zassert_equal(cycle(430), STCC4_STEP_BEGIN_RECAL);
+	stcc4_abort(&ctl);
+	zassert_equal(ctl.discards_remaining, 0);
+}
+
 ZTEST(stcc4_model, test_factory_reset_warms_up_then_measures)
 {
 	zassert_equal(cycle(STCC4_REQ_FACTORY_RESET), STCC4_STEP_BEGIN_FACTORY_RESET);

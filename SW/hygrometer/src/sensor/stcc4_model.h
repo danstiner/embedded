@@ -134,6 +134,11 @@ static inline bool stcc4_request_taken(const struct stcc4_ctl *c, enum stcc4_ste
  * puts the sensor to sleep. */
 static inline void stcc4_abort(struct stcc4_ctl *c)
 {
+	/* A failed factory reset may still have run (only its reply lost), restarting the
+	 * bypass phase. */
+	if (c->state == CO2_STATE_FACTORY_RESET) {
+		c->discards_remaining = STCC4_BYPASS_DISCARDS;
+	}
 	c->state = CO2_STATE_MEASURE;
 	c->cond_until = 0;
 	c->warmup_until = 0;
