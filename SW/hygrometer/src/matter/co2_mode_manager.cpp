@@ -32,7 +32,7 @@ ModeOptionStructType BuildOption(const char *label, uint8_t mode)
 const ModeOptionStructType kOptions[] = {
 	BuildOption("Measure", Co2Cal::kModeNormal),
 	BuildOption("Recalibrate (requires ~1 hr outdoor air)", Co2Cal::kModeRecalibrate),
-	BuildOption("Factory Reset (requires ~12 hr outdoor air)", Co2Cal::kModeFactoryReset),
+	BuildOption("Factory Reset (requires ~1.5 days outdoor air)", Co2Cal::kModeFactoryReset),
 };
 
 class Co2CalModesManager : public SupportedModesManager

@@ -74,8 +74,10 @@
  *                the last reading (idle, not sleep, §3.4.15) → sleep.
  *   factory rst: wake → perform_factory_reset → conditioning → start continuous warm-up
  *                (CONFIG_APP_CO2_WARMUP_MIN, §1.1.4); each cycle then reads the sensor in
- *                continuous mode (CO2 reported invalid) until the warm-up window ends, then
- *                stops continuous and resumes single-shot.
+ *                continuous mode until the warm-up window ends → stop continuous → normal
+ *                single-shots for CONFIG_APP_CO2_SETTLE_MIN while the uncalibrated reading
+ *                levels off → recalibrate (as above) to CONFIG_APP_CO2_RECAL_TARGET_PPM.
+ *                CO2 reported invalid throughout.
  */
 
 #ifndef STCC4_H_

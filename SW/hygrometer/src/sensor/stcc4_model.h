@@ -49,12 +49,20 @@ struct stcc4_ctl {
 	/* Uptime before which the sensor is conditioning: it must stay awake and
 	 * unread (no completion signal). */
 	int64_t cond_until;
-	/* Uptime at which the post-factory-reset continuous warm-up ends; 0 until
-	 * continuous mode has been started. */
+	/* Factory reset: uptime at which the continuous warm-up ends, then the single-shot
+	 * settle period; each 0 until its phase has started. */
 	int64_t warmup_until;
+	int64_t settle_until;
 	uint16_t recal_target_ppm;
 	uint8_t recal_shots_remaining;
 	uint8_t discards_remaining;
+};
+
+/* Factory reset sequence: warm-up, settle, then a recalibration to recal_target_ppm. */
+struct stcc4_reset_cfg {
+	int64_t warmup_ms;
+	int64_t settle_ms;
+	uint16_t recal_target_ppm;
 };
 
 enum stcc4_step {
@@ -66,14 +74,25 @@ enum stcc4_step {
 	STCC4_STEP_BEGIN_FACTORY_RESET, /* wake, factory reset, start conditioning */
 	STCC4_STEP_BEGIN_WARMUP,        /* start continuous mode */
 	STCC4_STEP_WARMUP_READ,         /* read the continuous-mode result */
-	STCC4_STEP_END_WARMUP,          /* stop continuous mode, then as MEASURE */
+	STCC4_STEP_END_WARMUP,          /* stop continuous mode, then as SETTLE */
+	STCC4_STEP_SETTLE,              /* as MEASURE, but still inside the factory reset */
 };
+
+static inline enum stcc4_step stcc4_begin_recal(struct stcc4_ctl *c, int64_t now,
+						uint16_t target_ppm)
+{
+	c->cond_until = now + STCC4_CONDITIONING_MS;
+	c->state = CO2_STATE_RECALIBRATE;
+	c->recal_target_ppm = target_ppm;
+	c->recal_shots_remaining = STCC4_RECAL_SHOTS;
+	return STCC4_STEP_BEGIN_RECAL;
+}
 
 /* A request is only started from idle; one arriving mid-operation is dropped (the
  * caller sees a non-BEGIN step), and one arriving during boot conditioning waits for
  * it to end (stcc4_request_taken). */
 static inline enum stcc4_step stcc4_next_step(struct stcc4_ctl *c, int64_t now, uint32_t request,
-					      int64_t warmup_ms)
+					      const struct stcc4_reset_cfg *cfg)
 {
 	if (now < c->cond_until) {
 		return STCC4_STEP_WAIT;
@@ -88,20 +107,26 @@ static inline enum stcc4_step stcc4_next_step(struct stcc4_ctl *c, int64_t now, 
 		return STCC4_STEP_RECAL_FRC;
 
 	case CO2_STATE_FACTORY_RESET:
-		if (c->warmup_until == 0 && warmup_ms > 0) {
-			c->warmup_until = now + warmup_ms;
-			return STCC4_STEP_BEGIN_WARMUP;
+		if (c->settle_until == 0) {
+			if (c->warmup_until == 0 && cfg->warmup_ms > 0) {
+				c->warmup_until = now + cfg->warmup_ms;
+				return STCC4_STEP_BEGIN_WARMUP;
+			}
+			if (now < c->warmup_until) {
+				return STCC4_STEP_WARMUP_READ;
+			}
+			c->settle_until = now + cfg->settle_ms;
+			c->discards_remaining = STCC4_BYPASS_DISCARDS;
+			if (c->warmup_until != 0) {
+				c->warmup_until = 0;
+				return STCC4_STEP_END_WARMUP;
+			}
 		}
-		if (now < c->warmup_until) {
-			return STCC4_STEP_WARMUP_READ;
+		if (now < c->settle_until) {
+			return STCC4_STEP_SETTLE;
 		}
-		c->state = CO2_STATE_MEASURE;
-		c->discards_remaining = STCC4_BYPASS_DISCARDS;
-		if (c->warmup_until == 0) {
-			return STCC4_STEP_MEASURE;
-		}
-		c->warmup_until = 0;
-		return STCC4_STEP_END_WARMUP;
+		c->settle_until = 0;
+		return stcc4_begin_recal(c, now, cfg->recal_target_ppm);
 
 	case CO2_STATE_MEASURE:
 		break;
@@ -110,17 +135,15 @@ static inline enum stcc4_step stcc4_next_step(struct stcc4_ctl *c, int64_t now, 
 	if (request == STCC4_REQ_NONE) {
 		return STCC4_STEP_MEASURE;
 	}
+	if (request != STCC4_REQ_FACTORY_RESET) {
+		return stcc4_begin_recal(c, now, (uint16_t)request);
+	}
 
 	c->cond_until = now + STCC4_CONDITIONING_MS;
-	if (request == STCC4_REQ_FACTORY_RESET) {
-		c->state = CO2_STATE_FACTORY_RESET;
-		c->warmup_until = 0;
-		return STCC4_STEP_BEGIN_FACTORY_RESET;
-	}
-	c->state = CO2_STATE_RECALIBRATE;
-	c->recal_target_ppm = (uint16_t)request;
-	c->recal_shots_remaining = STCC4_RECAL_SHOTS;
-	return STCC4_STEP_BEGIN_RECAL;
+	c->state = CO2_STATE_FACTORY_RESET;
+	c->warmup_until = 0;
+	c->settle_until = 0;
+	return STCC4_STEP_BEGIN_FACTORY_RESET;
 }
 
 /* Whether the cycle that returned `step` used up a pending request, by starting it or
@@ -142,4 +165,5 @@ static inline void stcc4_abort(struct stcc4_ctl *c)
 	c->state = CO2_STATE_MEASURE;
 	c->cond_until = 0;
 	c->warmup_until = 0;
+	c->settle_until = 0;
 }

@@ -10,14 +10,19 @@
 
 #define INTERVAL_MS 60000
 #define WARMUP_MS   (10 * INTERVAL_MS)
+#define SETTLE_MS   (5 * INTERVAL_MS)
+
+static const struct stcc4_reset_cfg cfg = {WARMUP_MS, SETTLE_MS, 425};
+static const struct stcc4_reset_cfg no_warmup = {0, SETTLE_MS, 425};
 
 static struct stcc4_ctl ctl;
 static int64_t now;
 
-static enum stcc4_step cycle(uint32_t request = STCC4_REQ_NONE, int64_t warmup_ms = WARMUP_MS)
+static enum stcc4_step cycle(uint32_t request = STCC4_REQ_NONE,
+			     const struct stcc4_reset_cfg &c = cfg)
 {
 	now += INTERVAL_MS;
-	return stcc4_next_step(&ctl, now, request, warmup_ms);
+	return stcc4_next_step(&ctl, now, request, &c);
 }
 
 static void before(void *)
@@ -54,8 +59,8 @@ ZTEST(stcc4_model, test_idle_measures)
 ZTEST(stcc4_model, test_conditioning_window_blocks_reads)
 {
 	ctl.cond_until = 1000;
-	zassert_equal(stcc4_next_step(&ctl, 999, STCC4_REQ_NONE, WARMUP_MS), STCC4_STEP_WAIT);
-	zassert_equal(stcc4_next_step(&ctl, 1000, STCC4_REQ_NONE, WARMUP_MS), STCC4_STEP_MEASURE);
+	zassert_equal(stcc4_next_step(&ctl, 999, STCC4_REQ_NONE, &cfg), STCC4_STEP_WAIT);
+	zassert_equal(stcc4_next_step(&ctl, 1000, STCC4_REQ_NONE, &cfg), STCC4_STEP_MEASURE);
 }
 
 ZTEST(stcc4_model, test_recal_runs_30_shots_then_frc)
@@ -78,9 +83,8 @@ ZTEST(stcc4_model, test_recal_runs_30_shots_then_frc)
 ZTEST(stcc4_model, test_recal_waits_out_conditioning)
 {
 	zassert_equal(cycle(430), STCC4_STEP_BEGIN_RECAL);
-	zassert_equal(
-		stcc4_next_step(&ctl, now + STCC4_CONDITIONING_MS - 1, STCC4_REQ_NONE, WARMUP_MS),
-		STCC4_STEP_WAIT);
+	zassert_equal(stcc4_next_step(&ctl, now + STCC4_CONDITIONING_MS - 1, STCC4_REQ_NONE, &cfg),
+		      STCC4_STEP_WAIT);
 	zassert_equal(ctl.recal_shots_remaining, STCC4_RECAL_SHOTS, "a skipped cycle is no shot");
 }
 
@@ -98,7 +102,7 @@ ZTEST(stcc4_model, test_request_while_busy_is_dropped)
 ZTEST(stcc4_model, test_request_during_recal_conditioning_is_dropped)
 {
 	zassert_equal(cycle(430), STCC4_STEP_BEGIN_RECAL);
-	zassert_equal(stcc4_next_step(&ctl, now + 1, STCC4_REQ_FACTORY_RESET, WARMUP_MS),
+	zassert_equal(stcc4_next_step(&ctl, now + 1, STCC4_REQ_FACTORY_RESET, &cfg),
 		      STCC4_STEP_WAIT);
 	zassert_true(stcc4_request_taken(&ctl, STCC4_STEP_WAIT));
 }
@@ -126,8 +130,7 @@ ZTEST(stcc4_model, test_abort_cancels_conditioning_wait)
 {
 	zassert_equal(cycle(STCC4_REQ_FACTORY_RESET), STCC4_STEP_BEGIN_FACTORY_RESET);
 	stcc4_abort(&ctl); /* reset command failed: nothing is conditioning */
-	zassert_equal(stcc4_next_step(&ctl, now + 1, STCC4_REQ_NONE, WARMUP_MS),
-		      STCC4_STEP_MEASURE);
+	zassert_equal(stcc4_next_step(&ctl, now + 1, STCC4_REQ_NONE, &cfg), STCC4_STEP_MEASURE);
 }
 
 ZTEST(stcc4_model, test_failed_factory_reset_discards)
@@ -144,7 +147,7 @@ ZTEST(stcc4_model, test_failed_recal_keeps_readings)
 	zassert_equal(ctl.discards_remaining, 0);
 }
 
-ZTEST(stcc4_model, test_factory_reset_warms_up_then_measures)
+ZTEST(stcc4_model, test_factory_reset_warms_up_settles_then_recalibrates)
 {
 	zassert_equal(cycle(STCC4_REQ_FACTORY_RESET), STCC4_STEP_BEGIN_FACTORY_RESET);
 	zassert_equal(ctl.state, CO2_STATE_FACTORY_RESET);
@@ -160,17 +163,38 @@ ZTEST(stcc4_model, test_factory_reset_warms_up_then_measures)
 
 	ctl.discards_remaining = 0;
 	zassert_equal(cycle(), STCC4_STEP_END_WARMUP);
-	zassert_equal(ctl.state, CO2_STATE_MEASURE);
+	zassert_equal(ctl.state, CO2_STATE_FACTORY_RESET);
 	zassert_equal(ctl.discards_remaining, STCC4_BYPASS_DISCARDS,
 		      "leaving continuous mode restarts the bypass phase");
-	zassert_equal(cycle(), STCC4_STEP_MEASURE);
+	const int64_t settle_end = now + SETTLE_MS;
+
+	while (now + INTERVAL_MS < settle_end) {
+		zassert_equal(cycle(430), STCC4_STEP_SETTLE, "requests are dropped while settling");
+		zassert_equal(ctl.state, CO2_STATE_FACTORY_RESET);
+	}
+
+	zassert_equal(cycle(), STCC4_STEP_BEGIN_RECAL);
+	zassert_equal(ctl.state, CO2_STATE_RECALIBRATE);
+	zassert_equal(ctl.recal_target_ppm, 425);
+	zassert_equal(ctl.recal_shots_remaining, STCC4_RECAL_SHOTS);
+	zassert_equal(ctl.settle_until, 0);
 }
 
-ZTEST(stcc4_model, test_factory_reset_without_warmup)
+ZTEST(stcc4_model, test_factory_reset_without_warmup_settles)
 {
-	zassert_equal(cycle(STCC4_REQ_FACTORY_RESET, 0), STCC4_STEP_BEGIN_FACTORY_RESET);
+	zassert_equal(cycle(STCC4_REQ_FACTORY_RESET, no_warmup), STCC4_STEP_BEGIN_FACTORY_RESET);
 	ctl.discards_remaining = 0;
-	zassert_equal(cycle(STCC4_REQ_NONE, 0), STCC4_STEP_MEASURE);
-	zassert_equal(ctl.state, CO2_STATE_MEASURE);
+	zassert_equal(cycle(STCC4_REQ_NONE, no_warmup), STCC4_STEP_SETTLE);
+	zassert_equal(ctl.state, CO2_STATE_FACTORY_RESET);
 	zassert_equal(ctl.discards_remaining, STCC4_BYPASS_DISCARDS);
+}
+
+ZTEST(stcc4_model, test_abort_clears_factory_reset)
+{
+	zassert_equal(cycle(STCC4_REQ_FACTORY_RESET, no_warmup), STCC4_STEP_BEGIN_FACTORY_RESET);
+	zassert_equal(cycle(STCC4_REQ_NONE, no_warmup), STCC4_STEP_SETTLE);
+	stcc4_abort(&ctl);
+	zassert_equal(ctl.state, CO2_STATE_MEASURE);
+	zassert_equal(ctl.settle_until, 0);
+	zassert_equal(cycle(), STCC4_STEP_MEASURE);
 }
