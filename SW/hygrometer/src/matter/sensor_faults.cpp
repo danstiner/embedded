@@ -16,7 +16,7 @@ bool sensor_fault;
  * platform class: a second instance of that would re-read the reset cause after the first
  * one cleared it, and report the wrong BootReason. Forwards exactly the methods the Zephyr
  * provider (platform/Zephyr/DiagnosticDataProviderImpl.h) implements; the rest keep the
- * base class's "unsupported" default, as before. */
+ * base class's "unsupported" default. */
 class FaultDiagnosticProvider : public DiagnosticDataProvider
 {
 	static DiagnosticDataProvider &Impl()
