@@ -280,8 +280,8 @@ void sensor_init(sensor_state &state)
 			state.have_stcc4 = true;
 			stcc4_ctl.discards_remaining = STCC4_BYPASS_DISCARDS;
 			LOG_INF("STCC4 detected");
-			/* Clear any persisted testing mode (it freezes the sensor at the
-			 * placeholder output) and log a one-shot self-test health verdict. */
+			/* Clear any persisted testing mode (it pauses ASC) and log a one-shot
+			 * self-test health verdict. */
 			stcc4_disable_testing_mode(sensor_bus);
 			uint16_t self_test = 0;
 			if (stcc4_self_test(sensor_bus, &self_test) == 0) {
@@ -533,11 +533,6 @@ int sensor_read_stcc4(sensor_state &state)
 		/* Log every reading so a stuck (non-varying) sensor is visible. */
 		LOG_INF("STCC4 recal: reading %d/%d = %d ppm (status 0x%04X)", shot,
 			STCC4_RECAL_SHOTS, co2, status);
-		/* A non-zero status (e.g. testing mode) means the sensor is not producing real
-		 * measurements; FRC would only rail against a placeholder. */
-		if (status != 0) {
-			LOG_ERR("STCC4 recal: sensor not measuring (status 0x%04X)", status);
-		}
 		stcc4_report_debug(state, co2);
 
 		if (step == STCC4_STEP_RECAL_FRC) {
@@ -614,19 +609,13 @@ int sensor_read_stcc4(sensor_state &state)
 		return ret;
 	}
 
-	/* Non-zero status could mean testing mode, or other undocumented failure case. Unsure if
-	 * measurement is real. */
-	if (status != 0) {
-		LOG_WRN("STCC4: potentially invalid reading, status 0x%04X (CO2=%d)", status, co2);
-		// state.stcc4.valid = false;
-		// return -EIO;
-	}
-
 	if (co2 < 0) {
 		LOG_WRN("STCC4 negative CO2: %d", co2);
 		return -EINVAL;
 	}
 
+	/* Log the status word but don't act on it: its one documented bit (testing mode) isn't an
+	 * error, and accurate units on this board read the undocumented 0x0004. */
 	LOG_INF("STCC4: CO2=%u ppm (status 0x%04X)", co2, status);
 
 	if (stcc4_ctl.discards_remaining > 0) {

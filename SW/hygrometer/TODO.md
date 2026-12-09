@@ -24,10 +24,9 @@
 Correctness
 - [ ] `src/bthome/co2_cal_svc.cpp`: the recalibration characteristic is unauthenticated, so
       anyone in BLE range can trigger a recal.
-- [ ] STCC4 non-zero status word: unclear what read status 0x0004 or 0x0104 means. The code
-      now logs a warning and accepts the value (invalidation commented out), but `stcc4.h`
-      still says such readings are discarded. Understand the status bits, then make the code
-      and the header agree.
+- [ ] STCC4 status word 0x0004 (also seen: 0x0104) is undocumented, and accurate units on
+      this board read it too (SN-0003, 2026-11), so the firmware only logs the word. Ask
+      Sensirion what the bits mean.
 
 Efficiency
 - [ ] `sensor_reading.cpp`: the 12 h post-factory-reset warm-up rewrites compensation every

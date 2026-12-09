@@ -209,9 +209,6 @@ static int read_measurement_result(const struct device *i2c, int16_t &co2_ppm, u
 	/* Datasheet Table 11: CO2 output is signed int16 ppm, used directly (C = Output). */
 	co2_ppm = (int16_t)(((uint16_t)data[0] << 8) | data[1]);
 
-	/* Status word at data[6..7]. Datasheet §3.4.13: testing mode = 2nd MSB of the status
-	 * LSB byte (STCC4_STATUS_TESTING_MODE, 0x0040). Any non-zero status means the reading
-	 * should not be trusted (see sensor_read_stcc4). */
 	if (status) {
 		*status = ((uint16_t)data[6] << 8) | data[7];
 	}
