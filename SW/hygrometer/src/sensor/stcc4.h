@@ -65,7 +65,7 @@
  *   use only to recover a sensor stuck at the floor; a full warm-up is then required.
  *
  * ── This firmware's state machine (stcc4_model.h, driven by sensor_read_stcc4) ──────────
- *   One step per CO2 cycle, all on the measurement loop; nothing blocks past one measurement.
+ *   One step per CO2 cycle, all on the measurement loop; the longest (warm-up end) blocks 1.7 s.
  *   boot:        probe → self_test (logged) → disable_testing_mode → start conditioning (22 s
  *                window) → periodic single-shot (first 2 discarded; readings with a non-zero
  *                status word are discarded).

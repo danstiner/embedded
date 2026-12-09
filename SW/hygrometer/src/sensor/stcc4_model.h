@@ -6,8 +6,8 @@
  *
  * The measurement loop calls stcc4_next_step() once per CO2 cycle and performs the
  * returned step. A forced recalibration is therefore just the next
- * STCC4_RECAL_SHOTS CO2 cycles (after conditioning) with the sensor held in idle,
- * and nothing blocks longer than a single measurement.
+ * STCC4_RECAL_SHOTS CO2 cycles (after conditioning) with the sensor held in idle.
+ * The longest step is leaving continuous mode: 1.2 s, then a 0.5 s measurement.
  */
 
 #include <stdint.h>
