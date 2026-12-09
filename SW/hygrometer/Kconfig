@@ -19,8 +19,8 @@ config APP_CO2_REPORT_DURING_CALIBRATION
 	help
 	  Diagnostic: keep publishing CO2 during the maintenance phases that normally
 	  report unavailable — the FRC recalibration warm-up (single-shot) and the
-	  post-factory-reset continuous warm-up — so the readings can be watched as
-	  they converge. Testing only.
+	  post-factory-reset continuous warm-up and settle period — so the readings can
+	  be watched as they converge. Testing only.
 
 config APP_CO2_RECAL_TARGET_PPM
 	int "CO2 forced-recalibration target (ppm)"
@@ -43,10 +43,23 @@ config APP_CO2_WARMUP_MIN
 	help
 	  After a user-triggered STCC4 factory reset, run the sensor in continuous
 	  measurement mode for this long to clear the bypass phase and reach accuracy
-	  (datasheet §1.1.4: up to 12 h continuous). CO2 reads as unavailable during the
-	  warm-up; it runs in the background (the Mode Select returns to Measure right
-	  away). 0 disables the warm-up (conditioning only). Continuous mode draws
+	  (datasheet §1.1.4: up to 12 h continuous). First step of the factory reset;
+	  APP_CO2_SETTLE_MIN follows. 0 skips it, which doesn't work: in a test without
+	  it the output sat at the 380 ppm floor for over a day. Continuous mode draws
 	  ~950 µA, so this is a one-time recovery cost, not the steady-state current.
+
+config APP_CO2_SETTLE_MIN
+	int "CO2 settle time after the factory-reset warm-up (minutes)"
+	default 1440
+	range 0 2880
+	depends on STCC4_ENABLE
+	help
+	  After the warm-up, the uncalibrated single-shot reading keeps climbing for most
+	  of a day (observed +1,200 to +1,400 ppm over 15-20 h at a 120 s CO2 interval).
+	  The factory reset keeps taking normal single-shots for this long, then runs a
+	  forced recalibration to APP_CO2_RECAL_TARGET_PPM and returns to Measure. CO2
+	  reads as unavailable and the Mode Select shows Factory Reset until the
+	  recalibration starts, so the unit must stay in outdoor air throughout.
 
 config APP_PRESSURE_INTERVAL_DIVISOR
 	int "Only fetch BME688 pressure every Nth measurement cycle"
