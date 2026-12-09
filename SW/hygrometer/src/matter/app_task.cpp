@@ -17,6 +17,7 @@
 #endif
 #if defined(CONFIG_APP_MATTER_CO2)
 #include "co2_mode_manager.h"
+#include "sensor_faults.h"
 #endif
 
 #include <zephyr/logging/log.h>
@@ -183,6 +184,7 @@ void AppTask::UpdateSensorAttributes()
 		co2_instance.SetMeasuredValue(DataModel::NullNullable);
 	}
 	ReflectCo2Mode();
+	SensorFaults::Set(sensors.stcc4.self_test_failed);
 #endif
 
 	/* Battery (Power Source on endpoint 0) — present on every board revision.
@@ -221,6 +223,7 @@ CHIP_ERROR AppTask::Init()
 	 * also sees the autostart commissioning window opened during Server::Init(). */
 	initData.mServerInitParams->appDelegate = &window_led_delegate;
 #if defined(CONFIG_APP_MATTER_CO2)
+	SensorFaults::Init();
 	/* The CO2 instance's Init() checks the ember endpoint table, which is only
 	 * populated by Server::Init() on the Matter thread; defer it to the
 	 * post-server-init callback (same pattern as the NCS thermostat sample). */

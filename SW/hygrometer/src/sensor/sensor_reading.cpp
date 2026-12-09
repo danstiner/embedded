@@ -292,6 +292,7 @@ void sensor_init(sensor_state &state)
 					LOG_INF("STCC4 self-test: pass (0x%04X)", self_test);
 				} else {
 					LOG_ERR("STCC4 self-test: FAIL (0x%04X)", self_test);
+					state.stcc4.self_test_failed = true;
 				}
 			}
 			/* Conditioning runs inside the sensor; don't block boot on it.

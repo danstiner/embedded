@@ -47,6 +47,7 @@ if(CONFIG_APP_USE_MATTER)
   # v4 the SDK's weak no-op default is used instead.
   target_sources_ifdef(CONFIG_APP_MATTER_CO2 app PRIVATE
     src/matter/co2_mode_manager.cpp
+    src/matter/sensor_faults.cpp
     src/matter/zcl_callbacks.cpp
   )
   ncs_configure_data_model()
