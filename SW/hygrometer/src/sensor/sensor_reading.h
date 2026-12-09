@@ -112,7 +112,8 @@ enum co2_state sensor_co2_state(void);
  *  thread and returns immediately; the measurement loop picks the request up on its
  *  next CO2 cycle, conditions the sensor, then takes 30 readings at the CO2 interval
  *  (held in idle, CO2 reported unavailable) and applies the FRC after the last one.
- *  Dropped if another request is pending or an operation is already running. */
+ *  Dropped if another request is pending or an operation is already running; one made
+ *  during the boot conditioning starts when it ends. */
 void sensor_request_stcc4_recal(uint16_t target_ppm);
 
 /** Request an STCC4 factory reset (datasheet §3.4.11): wipes FRC + ASC history and

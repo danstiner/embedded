@@ -476,10 +476,12 @@ int sensor_read_bme688(sensor_state &state)
 int sensor_read_stcc4(sensor_state &state)
 {
 #if HAVE_STCC4_BUS && CONFIG_STCC4_ENABLE
-	/* Consume the request even with no sensor, so it can't stay pending forever. */
-	const uint32_t request = (uint32_t)atomic_clear(&stcc4_request);
+	/* Only this thread clears a pending request, so it can't change before the clear below. */
+	const uint32_t request = (uint32_t)atomic_get(&stcc4_request);
 
 	if (!state.have_stcc4) {
+		/* Consume it anyway, so it can't stay pending forever. */
+		atomic_clear(&stcc4_request);
 		return -ENODEV;
 	}
 
@@ -487,9 +489,11 @@ int sensor_read_stcc4(sensor_state &state)
 	const enum stcc4_step step = stcc4_next_step(
 		&stcc4_ctl, uptime_ms, request, (int64_t)CONFIG_APP_CO2_WARMUP_MIN * 60 * 1000);
 
-	if (request != STCC4_REQ_NONE && step != STCC4_STEP_BEGIN_RECAL &&
-	    step != STCC4_STEP_BEGIN_FACTORY_RESET) {
-		LOG_WRN("STCC4 busy, dropping maintenance request");
+	if (request != STCC4_REQ_NONE && stcc4_request_taken(&stcc4_ctl, step)) {
+		atomic_clear(&stcc4_request);
+		if (step != STCC4_STEP_BEGIN_RECAL && step != STCC4_STEP_BEGIN_FACTORY_RESET) {
+			LOG_WRN("STCC4 busy, dropping maintenance request");
+		}
 	}
 
 	int16_t co2 = 0;

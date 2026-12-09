@@ -90,16 +90,27 @@ ZTEST(stcc4_model, test_request_while_busy_is_dropped)
 	zassert_equal(cycle(STCC4_REQ_FACTORY_RESET), STCC4_STEP_RECAL_SHOT);
 	zassert_equal(ctl.state, CO2_STATE_RECALIBRATE);
 	zassert_equal(cycle(500), STCC4_STEP_RECAL_SHOT);
+	zassert_true(stcc4_request_taken(&ctl, STCC4_STEP_RECAL_SHOT));
 	zassert_equal(ctl.recal_target_ppm, 430);
 	zassert_equal(ctl.recal_shots_remaining, STCC4_RECAL_SHOTS - 2);
 }
 
-ZTEST(stcc4_model, test_request_during_boot_conditioning_is_dropped)
+ZTEST(stcc4_model, test_request_during_recal_conditioning_is_dropped)
+{
+	zassert_equal(cycle(430), STCC4_STEP_BEGIN_RECAL);
+	zassert_equal(stcc4_next_step(&ctl, now + 1, STCC4_REQ_FACTORY_RESET, WARMUP_MS),
+		      STCC4_STEP_WAIT);
+	zassert_true(stcc4_request_taken(&ctl, STCC4_STEP_WAIT));
+}
+
+ZTEST(stcc4_model, test_request_during_boot_conditioning_waits)
 {
 	ctl.cond_until = now + 2 * INTERVAL_MS;
 	zassert_equal(cycle(430), STCC4_STEP_WAIT);
 	zassert_equal(ctl.state, CO2_STATE_MEASURE);
-	zassert_equal(cycle(), STCC4_STEP_MEASURE);
+	zassert_false(stcc4_request_taken(&ctl, STCC4_STEP_WAIT));
+	zassert_equal(cycle(430), STCC4_STEP_BEGIN_RECAL);
+	zassert_equal(ctl.recal_target_ppm, 430);
 }
 
 ZTEST(stcc4_model, test_abort_returns_to_measure)

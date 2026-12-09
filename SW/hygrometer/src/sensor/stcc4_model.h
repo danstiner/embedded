@@ -69,8 +69,9 @@ enum stcc4_step {
 	STCC4_STEP_END_WARMUP,          /* stop continuous mode, then as MEASURE */
 };
 
-/* A request is only started from idle; one arriving mid-operation or while the
- * sensor is conditioning is dropped (the caller sees a non-BEGIN step). */
+/* A request is only started from idle; one arriving mid-operation is dropped (the
+ * caller sees a non-BEGIN step), and one arriving during boot conditioning waits for
+ * it to end (stcc4_request_taken). */
 static inline enum stcc4_step stcc4_next_step(struct stcc4_ctl *c, int64_t now, uint32_t request,
 					      int64_t warmup_ms)
 {
@@ -120,6 +121,13 @@ static inline enum stcc4_step stcc4_next_step(struct stcc4_ctl *c, int64_t now, 
 	c->recal_target_ppm = (uint16_t)request;
 	c->recal_shots_remaining = STCC4_RECAL_SHOTS;
 	return STCC4_STEP_BEGIN_RECAL;
+}
+
+/* Whether the cycle that returned `step` used up a pending request, by starting it or
+ * dropping it. Boot conditioning (WAIT while measuring) leaves it pending. */
+static inline bool stcc4_request_taken(const struct stcc4_ctl *c, enum stcc4_step step)
+{
+	return step != STCC4_STEP_WAIT || c->state != CO2_STATE_MEASURE;
 }
 
 /* An I2C step failed mid-operation: drop back to normal measurement. The caller
