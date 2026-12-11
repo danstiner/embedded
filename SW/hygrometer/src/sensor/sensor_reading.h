@@ -24,6 +24,7 @@ struct bme688_reading {
 struct stcc4_reading {
 	uint16_t co2_ppm;
 	bool valid;
+	bool self_test_failed; /* boot self-test (§3.4.12) */
 };
 
 /* Coarse battery health. For a flat-curve coin cell this is more meaningful than

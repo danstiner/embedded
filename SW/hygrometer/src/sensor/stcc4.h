@@ -33,8 +33,8 @@
  *   • RESTARTING continuous mode OR power-cycling within the first hour reinitializes the bypass
  *     phase and the ASC-save timer — i.e. it discards warm-up progress.
  *   • Automatic Self-Calibration (ASC): on by default, CANNOT be disabled (no command exists;
- *     only enable_testing_mode pauses it, and that emits the placeholder). Assumes exposure to
- *     ~400 ppm fresh air at least weekly; saves state every 2 h continuous / 720 single-shots.
+ *     only enable_testing_mode pauses it). Assumes exposure to ~400 ppm fresh air at least
+ *     weekly; saves state every 2 h continuous / 720 single-shots.
  *
  * Consequence for our duty cycle: at a 5-min single-shot cadence the warm-up (360 shots ≈ 30 h)
  * and ASC save (720 shots ≈ 60 h) are very slow, and a power-cycle in the first hour restarts
@@ -50,8 +50,8 @@
  *   railed / not actually measuring (mid-bypass, or stuck), not a real reading.
  *
  * ── Measurement status word (read_measurement bytes 9–10, §3.4.3/§3.4.13) ───────────────
- *   testing mode = 2nd MSB of the status LSB byte = STCC4_STATUS_TESTING_MODE (0x0040). Treat
- *   ANY non-zero status word as "reading not trustworthy".
+ *   Only testing mode (STCC4_STATUS_TESTING_MODE) is documented, and it isn't an error. Units on
+ *   this board read the undocumented 0x0004 even when accurate, so the word is only logged.
  *
  * ── Forced recalibration (FRC, §3.4.15) ────────────────────────────────────────────────
  *   Operate ≥30 single-shots / ~5 min (staying in idle, NOT sleep) with a stable reading, then
@@ -66,9 +66,8 @@
  *
  * ── This firmware's state machine (stcc4_model.h, driven by sensor_read_stcc4) ──────────
  *   One step per CO2 cycle, all on the measurement loop; the longest (warm-up end) blocks 1.7 s.
- *   boot:        probe → self_test (logged) → disable_testing_mode → start conditioning (22 s
- *                window) → periodic single-shot (first 2 discarded; readings with a non-zero
- *                status word are discarded).
+ *   boot:        probe → disable_testing_mode → self_test (logged) → start conditioning (22 s
+ *                window) → periodic single-shot (first 2 discarded).
  *   measure:     every cycle — wake → push RH/T(+P) compensation → single-shot → sleep.
  *   recalibrate: wake → conditioning → the next 30 cycles each take a single-shot with that
  *                cycle's RH/T+P comp, held in idle (CO2 reported invalid) → FRC right after
@@ -88,10 +87,10 @@
 
 #define STCC4_I2C_ADDR 0x64
 
-/* Measurement status word (read_measurement bytes 9..10). Datasheet §3.4.13: the sensor is
- * in testing mode when the 2nd MSB of the status LSB byte is set. Any non-zero status word
- * means the CO2 reading is not trustworthy. */
-#define STCC4_STATUS_TESTING_MODE 0x0040
+/* Measurement status word (read_measurement bytes 9..10). Testing mode sets 0x0080, measured by
+ * toggling it on a 2026v3 unit; the datasheet (§3.4.13, 0x0040) and Sensirion's drivers (0x0004)
+ * disagree. No other bit is documented. */
+#define STCC4_STATUS_TESTING_MODE 0x0080
 
 /* Probe sensor: send get_product_id, return true if ACK */
 bool stcc4_probe(const struct device *i2c);
@@ -130,8 +129,7 @@ int stcc4_set_rht_compensation(const struct device *i2c, uint16_t raw_temp, uint
 int stcc4_set_pressure_compensation(const struct device *i2c, uint16_t pressure_pa_div2);
 
 /* Trigger a single-shot measurement, wait, and read CO2. If status is non-null, the sensor
- * status word is returned in it (testing mode = STCC4_STATUS_TESTING_MODE; any non-zero value
- * means the reading is not trustworthy). */
+ * status word is returned in it (see STCC4_STATUS_TESTING_MODE). */
 int stcc4_measure(const struct device *i2c, int16_t &co2_ppm, uint16_t *status = nullptr);
 
 /* Continuous measurement mode (datasheet §3.4.1/§3.4.2): the sensor self-measures every 1 s.
