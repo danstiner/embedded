@@ -116,18 +116,6 @@ void AppTask::ReportLeak()
 #endif /* CONFIG_APP_MATTER_LEAK */
 
 #if defined(CONFIG_APP_MATTER_CO2)
-void AppTask::RequestCo2Recalibration()
-{
-	LOG_INF("CO2 recalibration requested via Mode Select");
-	sensor_request_stcc4_recal(CONFIG_APP_CO2_RECAL_TARGET_PPM);
-}
-
-void AppTask::RequestCo2FactoryReset()
-{
-	LOG_INF("CO2 factory reset requested via Mode Select");
-	sensor_request_stcc4_factory_reset();
-}
-
 bool AppTask::sCo2ModeReflecting;
 
 void AppTask::ReflectCo2Mode()

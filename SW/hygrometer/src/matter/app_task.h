@@ -26,11 +26,6 @@ class AppTask
 #endif
 
 #if defined(CONFIG_APP_MATTER_CO2)
-	/* Request a CO2 forced recalibration (Mode Select -> Recalibrate); the
-	 * measurement cycle carries it out. */
-	void RequestCo2Recalibration();
-	/* Request a CO2 sensor factory reset (Mode Select -> Factory Reset). */
-	void RequestCo2FactoryReset();
 	/* True while the firmware is reflecting sensor state into CurrentMode; the Mode
 	 * Select pre/post attribute callbacks ignore those self-writes. */
 	static bool IsCo2ModeReflecting()

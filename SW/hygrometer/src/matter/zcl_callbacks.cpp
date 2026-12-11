@@ -51,9 +51,9 @@ void MatterPostAttributeChangeCallback(const chip::app::ConcreteAttributePath &a
 		 * no-op (you can't cancel a running op from the select). */
 		if (value != nullptr && size >= 1) {
 			if (*value == Co2Cal::kModeRecalibrate) {
-				AppTask::Instance().RequestCo2Recalibration();
+				sensor_request_stcc4_recal(CONFIG_APP_CO2_RECAL_TARGET_PPM);
 			} else if (*value == Co2Cal::kModeFactoryReset) {
-				AppTask::Instance().RequestCo2FactoryReset();
+				sensor_request_stcc4_factory_reset();
 			}
 		}
 	}
