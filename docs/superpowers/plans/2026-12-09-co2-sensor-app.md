@@ -12,13 +12,14 @@
 
 ## Global Constraints
 
-- Work only in the worktree `/Users/dan/git/danstiner/embedded/.claude/worktrees/co2-sensor-app` on branch `sw-co2-sensor-app` (rebased onto `origin/main` `69c9310` on 2026-12-11). Commits are allowed on this branch; nothing is pushed. Every commit message ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
-- Toolchain: run the NCS v3.3.0 environment block from memory `ncs-toolchain-shell-env` in every shell command (`T=/opt/nordic/ncs/toolchains/0c0f19d91c` …). Build directories go in the session scratchpad (`/private/tmp/claude-501/s/596188222065/scratchpad/co2/<name>`), never in the repo.
-- The worktree has no west workspace. Run `west` from `/Users/dan/git/danstiner/embedded/SW` (the only workspace; nothing there is modified) and point it at the worktree. With `A=/Users/dan/git/danstiner/embedded/.claude/worktrees/co2-sensor-app/SW/co2_sensor` and `$B` a scratchpad build dir:
+- `<checkout>` is the embedded checkout the work runs in: on t1 (Linux, from 2026-12-11) the main checkout `~/git/danstiner/embedded`; on the Mac it was the worktree `.claude/worktrees/co2-sensor-app`. Work on branch `sw-co2-sensor-app` (rebased onto `origin/main` `69c9310` on 2026-12-11). Commits are allowed on this branch; nothing is pushed unless Dan asks. Every commit message ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Toolchain: in every shell command, first run the NCS v3.3.0 environment block for this machine from memory `ncs-toolchain-shell-env`. Build directories go in the session scratchpad (`<scratchpad>/co2/<name>`), never in the repo.
+- Run `west` from `<checkout>/SW`, the west workspace (in a git worktree there is none: run it from the main checkout's `SW` with the same arguments). With `A=<checkout>/SW/co2_sensor` and `$B` a scratchpad build dir:
   - Matter release: `west build -p -b <board> -s $A -d $B -- -DBOARD_ROOT=$A/.. -DEXTRA_CONF_FILE="prj_extra_release.conf;prj_extra_matter.conf" -DSB_EXTRA_CONF_FILE=sysbuild_extra_matter.conf`
   - Matter debug, RTT: `west build -p -b <board> -s $A -d $B -- -DBOARD_ROOT=$A/.. -DEXTRA_CONF_FILE="prj_extra_rtt.conf;prj_extra_matter.conf" -DSB_EXTRA_CONF_FILE=sysbuild_extra_matter.conf -Dmcuboot_EXTRA_CONF_FILE="$A/sysbuild/mcuboot.conf;$A/sysbuild/mcuboot_extra_rtt.conf"` (both MCUboot confs: memory `hygrometer-mcuboot-extra-conf-suppresses-base`)
   - Boards: `bl54l15u_hygrometer@2026v3/nrf54l15/cpuapp`, `bl54l15u_usb_co2/nrf54l15/cpuapp`, `bl54l15u_devkit@2026v2/nrf54l15/cpuapp`.
-  - Host tests: `west twister -p qemu_cortex_m3 -T $A/tests -O <scratchpad>/co2/twister-out --inline-logs -v`.
+  - Host tests: `west twister -p qemu_cortex_m3 -T $A/tests -O <scratchpad>/co2/twister-out --inline-logs -v` (CI's platform; it needs `qemu-system-arm`). On Linux without QEMU, `-p native_sim` runs the same tests; say which platform ran.
+- Signing uses the untracked `SW/keys/dev.pem`; its public half is the tracked `SW/keys/dev.pub`.
 - Do not change anything under `SW/hygrometer` except the one README line in Task 11, and nothing under `SW/boards/local/bl54l15u_hygrometer`, `SW/boards/local/bl54l15u_devkit` or `SW/boards/local/bl54l15u_partitions.dtsi`.
 - Format C/C++ with the toolchain's clang-format (memory `no-fluff-comments`). Comments only for non-obvious hardware behavior or *why*; American English. The app's own sources build without warnings.
 - Identity: 2026v3 keeps product ID 32780, product and BLE name "Hygrometer", and `src/default_zap/v3` byte for byte. USB board: 32783, "CO2 Sensor". DevKit: 32784, "CO2 Sensor DevKit". `VERSION` 0.2.0.
@@ -54,13 +55,13 @@
 **Goal:** The spec and this plan are the first commit on `sw-co2-sensor-app`.
 
 **Files:**
-- Create: `docs/superpowers/specs/2026-11-24-co2-sensor-app-design.md` (already copied into the worktree)
+- Create: `docs/superpowers/specs/2026-11-24-co2-sensor-app-design.md`
 - Create: `docs/superpowers/plans/2026-12-09-co2-sensor-app.md`, `docs/superpowers/plans/2026-12-09-co2-sensor-app.md.tasks.json`
 
 **Acceptance Criteria:**
 - [ ] `git log -1 --stat` on `sw-co2-sensor-app` shows exactly these three files.
 
-**Verify:** `git -C .claude/worktrees/co2-sensor-app log -1 --stat` → three files under `docs/superpowers/`.
+**Verify:** `git log -1 --stat` → three files under `docs/superpowers/`.
 
 **Steps:**
 - [ ] **Step 1: Commit** — `git add docs/superpowers && git commit -m "docs: CO2 sensor app design and plan"` (with the Co-Authored-By line).
@@ -121,7 +122,7 @@
 - [ ] **Step 6: Leak references.** Remove `CONFIG_APP_MATTER_LEAK` code from `app_task.{h,cpp}` and `main.cpp` (and `leak.h` includes).
 - [ ] **Step 6b: `tests/stcc4/testcase.yaml`**: scenario renamed `co2_sensor.sensor.stcc4`; twister on `$A/tests` passes.
 - [ ] **Step 7: `VERSION`** → `VERSION_MAJOR = 0`, `VERSION_MINOR = 2`, `PATCHLEVEL = 0`, `VERSION_TWEAK = 0`, `EXTRAVERSION = dev`.
-- [ ] **Step 8: Build and check.** Both 2026v3 builds, the `.config` greps, the three configure-time refusals, then the parity comparison against a hygrometer build of the worktree's `SW/hygrometer` (`-s` pointed at it, `-DEXTRA_DTC_OVERLAY_FILE=boards/matter.overlay`). Save the `.config` diff to the scratchpad for Task 12.
+- [ ] **Step 8: Build and check.** Both 2026v3 builds, the `.config` greps, the three configure-time refusals, then the parity comparison against a hygrometer build of `<checkout>/SW/hygrometer` (`-s` pointed at it, `-DEXTRA_DTC_OVERLAY_FILE=boards/matter.overlay`). Save the `.config` diff to the scratchpad for Task 12.
 - [ ] **Step 9: Commit** — `co2_sensor: build 2026v3 Matter without MCUmgr, cadence per board`.
 
 ---
@@ -423,7 +424,7 @@ enum co2_state scd4x_co2_state(void);              /* a pending request counts, 
 - Create (scratchpad only): `pr-body.md`
 
 **Acceptance Criteria:**
-- [ ] From a clean scratchpad: 2026v3 Matter release + RTT debug, USB Matter release + RTT debug + UART debug, DevKit Matter RTT debug all link; the three configure-time refusals fire; twister passes for `$A/tests` and still for the worktree's `SW/hygrometer/tests`.
+- [ ] From a clean scratchpad: 2026v3 Matter release + RTT debug, USB Matter release + RTT debug + UART debug, DevKit Matter RTT debug all link; the three configure-time refusals fire; twister passes for `$A/tests` and still for `<checkout>/SW/hygrometer/tests`.
 - [ ] `git diff origin/main --stat -- SW/hygrometer SW/boards/local/bl54l15u_hygrometer SW/boards/local/bl54l15u_devkit SW/boards/local/bl54l15u_partitions.dtsi .github/workflows/hygrometer.yml` shows only the one README line.
 - [ ] `pr-body.md`: summary, the 2026v3 `.config` differences from Task 2, the image size table (every build, against the 724 KiB slot, 741,376 B), tests run, Task 9's hardware results, the hardware tests left for Dan (the 2026v3 over-the-air update from 0.1.19 to 0.2.0 on one unit, the USB board itself), and the warm-up layer port if still pending; ends with the attribution line.
 

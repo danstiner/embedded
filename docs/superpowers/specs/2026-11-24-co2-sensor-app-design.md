@@ -89,8 +89,9 @@ and an automatic recalibration (Dan chose the fixed timer, 2026-12-11). If it me
 before this PR, the copy is refreshed from `main`; if after, its changes are ported to
 `SW/co2_sensor` (TODO).
 
-Dan's main working tree (on `sw-leak-sensor-2026v5`, with uncommitted hardware work) is not
-touched: the work happens in worktrees under `.claude/worktrees/`.
+On the Mac, Dan's main working tree (on `sw-leak-sensor-2026v5`, with uncommitted hardware
+work) is not touched: the work happened in a worktree under `.claude/worktrees/`. From
+2026-12-11 it continues on t1, in that machine's main checkout.
 
 ## Constraints
 
