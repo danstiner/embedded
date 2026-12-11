@@ -43,6 +43,10 @@
 4. A request arriving during the two no-reading cycles after a restart still waits a full 3 minutes of measuring. Test: `test_request_during_skip_waits_full_recal` (Task 6).
 5. 2026v3 in the new app differs from the hygrometer's 2026v3 only where the spec says. Check: the parity step in Task 2.
 
+## Execution order
+
+0, 1, 3, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12. Task 3 runs before Task 2 because Task 2's `Kconfig` names `BOARD_BL54L15U_USB_CO2`, which Task 3's board files define. Task 0 is done (the commit that adds this plan).
+
 ---
 
 ### Task 0: Commit spec and plan on the branch
@@ -79,7 +83,7 @@
 
 **Steps:**
 - [ ] **Step 1: Copy the listed files** with `git ls-files` from `SW/hygrometer` filtered to the list (never copy untracked build directories).
-- [ ] **Step 2: Run the verify command.**
+- [ ] **Step 2: `git add SW/co2_sensor`, then run the verify command** (`git ls-files` only lists staged files).
 - [ ] **Step 3: Commit** — `co2_sensor: copy the hygrometer app unchanged`; the body lists what was left out and why.
 
 ---
