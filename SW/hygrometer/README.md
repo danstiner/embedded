@@ -103,7 +103,11 @@ CO2-calibration GATT characteristic (`a1b2c3d4-…-781`; empty for the default t
   `CONFIG_APP_CO2_RECAL_TARGET_PPM` (default 430 ppm) after 30 readings at the CO2 read
   interval (~60 min with the release overlay).
 - **Factory Reset** — recovery for a unit stuck at the 380 ppm floor. Destructive: wipes
-  calibration history and runs a ~12 h warm-up (`CONFIG_APP_CO2_WARMUP_MIN`), abandoned on reboot.
+  calibration history, runs a ~12 h warm-up (`CONFIG_APP_CO2_WARMUP_MIN`) and a 24 h settle
+  (`CONFIG_APP_CO2_SETTLE_MIN`), then recalibrates to `CONFIG_APP_CO2_RECAL_TARGET_PPM`. Keep
+  the unit outdoors for the whole ~1.5 days: the select refuses changes until it finishes, so
+  it cannot be cancelled. A reboot abandons it, and the unit then reports the uncalibrated
+  reading as valid; recalibrate by hand once it has levelled off.
 
 ## References
 
