@@ -372,7 +372,8 @@ int stcc4_perform_factory_reset(const struct device *i2c)
 
 	k_msleep(90); /* datasheet §3.4.11 execution time */
 
-	/* Datasheet §3.4.11: read-back word 0 = pass, 0xFFFF = command failed. */
+	/* Datasheet §3.4.11: read-back word 0 = pass, 0xFFFF = command failed; other values are
+	 * undefined, and Sensirion's driver treats any non-zero word as failure. */
 	uint8_t data[2];
 
 	ret = read_words(i2c, data, 1);
@@ -382,8 +383,8 @@ int stcc4_perform_factory_reset(const struct device *i2c)
 	}
 
 	uint16_t status = ((uint16_t)data[0] << 8) | data[1];
-	if (status == 0xFFFF) {
-		LOG_ERR("STCC4 factory_reset reported failure");
+	if (status != 0) {
+		LOG_ERR("STCC4 factory_reset reported failure (0x%04X)", status);
 		return -EIO;
 	}
 

@@ -486,9 +486,13 @@ int sensor_read_stcc4(sensor_state &state)
 		return -ENODEV;
 	}
 
+	static const struct stcc4_reset_cfg reset_cfg = {
+		.warmup_ms = (int64_t)CONFIG_APP_CO2_WARMUP_MIN * 60 * 1000,
+		.settle_ms = (int64_t)CONFIG_APP_CO2_SETTLE_MIN * 60 * 1000,
+		.recal_target_ppm = CONFIG_APP_CO2_RECAL_TARGET_PPM,
+	};
 	const int64_t uptime_ms = k_uptime_get();
-	const enum stcc4_step step = stcc4_next_step(
-		&stcc4_ctl, uptime_ms, request, (int64_t)CONFIG_APP_CO2_WARMUP_MIN * 60 * 1000);
+	const enum stcc4_step step = stcc4_next_step(&stcc4_ctl, uptime_ms, request, &reset_cfg);
 
 	if (request != STCC4_REQ_NONE && stcc4_request_taken(&stcc4_ctl, step)) {
 		atomic_clear(&stcc4_request);
@@ -588,9 +592,11 @@ int sensor_read_stcc4(sensor_state &state)
 
 	case STCC4_STEP_END_WARMUP:
 		stcc4_stop_continuous(sensor_bus);
-		LOG_INF("STCC4 warm-up complete, resuming single-shot");
+		LOG_INF("STCC4 warm-up complete, settling %d min in single-shot",
+			CONFIG_APP_CO2_SETTLE_MIN);
 		break;
 
+	case STCC4_STEP_SETTLE:
 	case STCC4_STEP_MEASURE:
 		break;
 	}
@@ -623,6 +629,12 @@ int sensor_read_stcc4(sensor_state &state)
 		stcc4_ctl.discards_remaining--;
 		LOG_INF("STCC4: discarding warm-up reading (%u remaining)",
 			stcc4_ctl.discards_remaining);
+		return 0;
+	}
+
+	/* Still settling after a factory reset: the uncalibrated reading isn't reported. */
+	if (stcc4_ctl.state != CO2_STATE_MEASURE) {
+		stcc4_report_debug(state, co2);
 		return 0;
 	}
 

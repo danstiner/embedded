@@ -24,6 +24,9 @@
 Correctness
 - [ ] `src/bthome/co2_cal_svc.cpp`: the recalibration characteristic is unauthenticated, so
       anyone in BLE range can trigger a recal.
+- [ ] STCC4 factory reset progress lives in RAM: a reboot during its ~36 h (battery swap,
+      OTA apply) drops the pending recalibration and reports the uncalibrated, climbing
+      reading as valid. Persist the phase and its deadlines in settings and resume after boot.
 - [ ] STCC4 status word 0x0004 (also seen: 0x0104) is undocumented, and accurate units on
       this board read it too (SN-0003, 2026-11), so the firmware only logs the word. Ask
       Sensirion what the bits mean.
