@@ -244,7 +244,6 @@ int stcc4_start_continuous(const struct device *i2c)
 		return ret;
 	}
 
-	k_msleep(1000); /* first result ready after ~1 s (1 s internal sampling) */
 	return 0;
 }
 
