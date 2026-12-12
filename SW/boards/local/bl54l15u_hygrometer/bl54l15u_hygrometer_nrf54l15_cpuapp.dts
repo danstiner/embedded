@@ -64,8 +64,7 @@
 	status = "okay";
 };
 
-/* BL54L15μ module contains a 32 MHz crystal (±15 ppm at room temperature)
- * but customer MUST set appropriate internal nRF54L15 capacitance from 4 pF to 17 pF in 0.25p increments */
+/* Module's internal 32 MHz crystal; 15 pF per Ezurio's bl54l15u_dvk Zephyr board */
 &hfxo {
 	load-capacitors = "internal";
 	load-capacitance-femtofarad = <15000>;

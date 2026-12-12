@@ -79,8 +79,7 @@
 	status = "okay";
 };
 
-/* BL54L15u module contains a 32 MHz crystal
- * Internal load capacitance set to 15 pF */
+/* Module's internal 32 MHz crystal; 15 pF per Ezurio's bl54l15u_dvk Zephyr board */
 &hfxo {
 	load-capacitors = "internal";
 	load-capacitance-femtofarad = <15000>;
