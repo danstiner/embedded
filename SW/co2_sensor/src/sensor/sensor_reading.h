@@ -6,8 +6,7 @@
 /* Each reading's `valid` flag is true when the last *attempted* read of that
  * sensor succeeded. It persists across divisor skip cycles — a skip is not a
  * read — so the last value keeps being reported until the next attempt.
- * Consumers treat invalid as unknown: Matter writes null, BTHome omits the
- * field from the advertisement. */
+ * Consumers treat invalid as unknown: Matter writes null. */
 
 struct sht4x_reading {
 	int16_t temperature_cC; /* 0.01 deg C units */
@@ -17,11 +16,11 @@ struct sht4x_reading {
 
 struct bme688_reading {
 	int16_t pressure_hPa; /* hPa = 0.1 kPa, the Matter PressureMeasurement encoding */
-	uint32_t pressure_Pa; /* Pa  (for BTHome, STCC4 compensation) */
+	uint32_t pressure_Pa; /* Pa  (STCC4 compensation) */
 	bool valid;
 };
 
-struct stcc4_reading {
+struct co2_reading {
 	uint16_t co2_ppm;
 	bool valid;
 	bool self_test_failed; /* boot self-test (§3.4.12) */
@@ -48,25 +47,18 @@ struct battery_soc_reading {
 	bool valid;
 };
 
-struct leak_reading {
-	bool wet; /* true when water bridges the leak electrodes */
-	bool valid;
-};
-
 struct sensor_state {
 	bool have_sht4x;
 	bool have_bme688;
-	bool have_stcc4;
+	bool have_co2;
 	bool have_battery_voltage;
 	bool have_battery_soc;
-	bool have_leak;
 
 	struct sht4x_reading sht4x;
 	struct bme688_reading bme688;
-	struct stcc4_reading stcc4;
+	struct co2_reading co2;
 	struct battery_voltage_reading battery_voltage;
 	struct battery_soc_reading battery_soc;
-	struct leak_reading leak;
 };
 
 /** Probe all sensors, populate have_* flags. Call once at boot. */
@@ -81,8 +73,7 @@ int sensor_read_battery(sensor_state &state);
 
 /** One measurement cycle: read SHT4x + battery every call, BME688 on a
  *  pressure-divisor cycle and STCC4 on a CO2-divisor cycle (see
- *  CONFIG_APP_*_INTERVAL_DIVISOR). Shared by the BTHome and Matter loops so the
- *  cadence stays identical. */
+ *  CONFIG_APP_*_INTERVAL_DIVISOR). */
 void sensor_read_cycle(sensor_state &state, uint32_t cycle);
 
 /** Initialize fuel gauge; sets state.have_battery_soc on success. Call once after sensor_init. */
