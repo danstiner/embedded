@@ -27,8 +27,6 @@ namespace
 {
 constexpr chip::EndpointId kSensorEndpointId = 1;
 
-Nrf::Matter::IdentifyCluster identify_cluster(kSensorEndpointId);
-
 #if defined(CONFIG_APP_MATTER_AIR_QUALITY)
 /* CO2 alone sets the rating. Good to Moderate are EN 16798-1:2019 Annex B categories I-III
  * (550/800/1350 ppm above outdoor air, taken as the recalibration target); Poor ends at the
@@ -98,6 +96,29 @@ class WindowLedDelegate : public AppDelegate
 		});
 	}
 } window_led_delegate;
+
+/* The stock delegate blinks LED2, which these boards lack. Blink LED1 instead and hand it
+ * back to the pairing pulse when identify ends. */
+class Led1IdentifyDelegate : public Nrf::Matter::IdentifyDelegateImplNrf
+{
+      public:
+	Led1IdentifyDelegate()
+		: IdentifyDelegateImplNrf(false, [] { Nrf::PostTask([] { UpdateStatusLed(); }); })
+	{
+	}
+
+	void OnIdentifyStart(Clusters::IdentifyCluster &) override
+	{
+		Nrf::PostTask([] {
+			Nrf::GetBoard()
+				.GetLED(Nrf::DeviceLeds::LED1)
+				.Blink(Nrf::LedConsts::kIdentifyBlinkRate_ms);
+		});
+	}
+} identify_delegate;
+
+DefaultTimerDelegate identify_timer;
+Nrf::Matter::IdentifyCluster identify_cluster(kSensorEndpointId, identify_delegate, identify_timer);
 } /* namespace */
 
 #if defined(CONFIG_APP_MATTER_CO2)
