@@ -122,8 +122,9 @@ static void measure(sensor_state &state)
 		}
 	}
 	if (err) {
+		/* Treat a failed read like a missing sample: the last one still holds. */
 		LOG_WRN("SCD4x read: %d", err);
-		return;
+		ready = false;
 	}
 	if (ready && val.val1 != 0) {
 		last_ppm = (uint16_t)val.val1;
