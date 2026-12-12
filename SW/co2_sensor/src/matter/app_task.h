@@ -3,6 +3,7 @@
 #include "board/board.h"
 #include "sensor/sensor_reading.h"
 
+#include <app/clusters/air-quality-server/air-quality-server.h>
 #include <app/clusters/concentration-measurement-server/concentration-measurement-server.h>
 #include <platform/CHIPDeviceLayer.h>
 
@@ -51,6 +52,16 @@ class AppTask
 	chip::app::Clusters::ConcentrationMeasurement::Instance<true, false, false, false, false,
 								false>
 		co2_instance;
+
+#if defined(CONFIG_APP_MATTER_AIR_QUALITY)
+	/* All four optional levels, so the rating spans Good to Extremely Poor. */
+	chip::app::Clusters::AirQuality::Instance air_quality_instance{
+		1, chip::BitMask<chip::app::Clusters::AirQuality::Feature>(
+			   chip::app::Clusters::AirQuality::Feature::kFair,
+			   chip::app::Clusters::AirQuality::Feature::kModerate,
+			   chip::app::Clusters::AirQuality::Feature::kVeryPoor,
+			   chip::app::Clusters::AirQuality::Feature::kExtremelyPoor)};
+#endif
 
 	AppTask()
 		: co2_instance(

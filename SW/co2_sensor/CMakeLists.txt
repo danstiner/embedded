@@ -36,6 +36,11 @@ target_sources_ifdef(CONFIG_STCC4_ENABLE app PRIVATE
   src/sensor/stcc4.cpp
 )
 
+# SCD43 CO2 sensor
+target_sources_ifdef(CONFIG_SCD4X app PRIVATE
+  src/sensor/scd4x_co2.cpp
+)
+
 if(CONFIG_APP_USE_MATTER)
   include(${ZEPHYR_CONNECTEDHOMEIP_MODULE_DIR}/config/nrfconnect/app/enable-gnu-std.cmake)
   include(${ZEPHYR_NRF_MODULE_DIR}/samples/matter/common/cmake/source_common.cmake)
