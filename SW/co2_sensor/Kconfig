@@ -105,7 +105,7 @@ config BME688_ENABLE
 
 config STCC4_ENABLE
 	bool "Enable STCC4 sensor"
-	default y
+	default y if !$(dt_nodelabel_enabled,scd4x)
 	select SENSOR
 	help
 	  Enable probing for and using CO2 sensor, if hardware is present.
