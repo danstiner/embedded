@@ -1,7 +1,5 @@
 #include "app_task.h"
 
-#include "sensor/leak.h"
-
 #include "app/matter_init.h"
 #include "app/task_executor.h"
 #include "board/board.h"
@@ -11,10 +9,6 @@
 #include <app-common/zap-generated/attributes/Accessors.h>
 #include <app/data-model/Nullable.h>
 #include <app/server/AppDelegate.h>
-#if defined(CONFIG_APP_MATTER_LEAK)
-/* Boolean State has no ember Set accessor; it uses the code-driven cluster object. */
-#include <app/clusters/boolean-state-server/CodegenIntegration.h>
-#endif
 #if defined(CONFIG_APP_MATTER_CO2)
 #include "co2_mode_manager.h"
 #include "sensor_faults.h"
@@ -32,9 +26,6 @@ using namespace ::chip::DeviceLayer;
 namespace
 {
 constexpr chip::EndpointId kSensorEndpointId = 1;
-#if defined(CONFIG_APP_MATTER_LEAK)
-constexpr chip::EndpointId kLeakEndpointId = 2;
-#endif
 
 Nrf::Matter::IdentifyCluster identify_cluster(kSensorEndpointId);
 
@@ -78,43 +69,6 @@ class WindowLedDelegate : public AppDelegate
 	}
 } window_led_delegate;
 } /* namespace */
-
-#if defined(CONFIG_APP_MATTER_LEAK)
-namespace
-{
-/* Given by the leak ISR; wakes the reporter thread for an immediate update. */
-K_SEM_DEFINE(leak_wake_sem, 0, 1);
-
-void ReportLeakWork(intptr_t)
-{
-	AppTask::Instance().ReportLeak();
-}
-
-void LeakReporterThread(void *, void *, void *)
-{
-	while (true) {
-		k_sem_take(&leak_wake_sem, K_FOREVER);
-		/* Matter attribute writes must happen on the Matter thread. */
-		DeviceLayer::PlatformMgr().ScheduleWork(ReportLeakWork, 0);
-	}
-}
-
-K_THREAD_DEFINE(leak_reporter_tid, 768, LeakReporterThread, nullptr, nullptr, nullptr,
-		K_HIGHEST_APPLICATION_THREAD_PRIO, 0, 0);
-} /* namespace */
-
-void AppTask::ReportLeak()
-{
-	leak_read(sensors);
-	if (sensors.leak.valid) {
-		auto *boolean_state =
-			Clusters::BooleanState::FindClusterOnEndpoint(kLeakEndpointId);
-		if (boolean_state != nullptr) {
-			boolean_state->SetStateValue(sensors.leak.wet);
-		}
-	}
-}
-#endif /* CONFIG_APP_MATTER_LEAK */
 
 #if defined(CONFIG_APP_MATTER_CO2)
 bool AppTask::sCo2ModeReflecting;
@@ -187,7 +141,8 @@ void AppTask::UpdateSensorAttributes()
 	SensorFaults::Set(sensors.stcc4.self_test_failed);
 #endif
 
-	/* Battery (Power Source on endpoint 0) — present on every board revision.
+#if !defined(CONFIG_APP_USB_POWERED)
+	/* Battery (Power Source on endpoint 0), absent on USB-powered boards.
 	 * battery_health (OK/LOW/CRITICAL = 0/1/2) maps 1:1 onto BatChargeLevelEnum;
 	 * the coarse health is the right fit for the flat CR2 curve. */
 	if (sensors.battery_voltage.valid) {
@@ -208,10 +163,6 @@ void AppTask::UpdateSensorAttributes()
 		/* BatChargeLevel is non-nullable per spec, so it keeps its last value. */
 		Clusters::PowerSource::Attributes::BatPercentRemaining::SetNull(0);
 	}
-
-#if defined(CONFIG_APP_MATTER_LEAK)
-	/* Periodic refresh; the leak ISR path handles the immediate wet edge. */
-	ReportLeak();
 #endif
 }
 
@@ -254,12 +205,6 @@ CHIP_ERROR AppTask::Init()
 	/* Initialize sensors */
 	sensor_init(sensors);
 	sensor_fuel_gauge_init(sensors);
-
-#if defined(CONFIG_APP_MATTER_LEAK)
-	/* Arm the leak sensor: its ISR gives leak_wake_sem, waking the reporter thread
-	 * for an immediate Boolean State update. */
-	leak_init(sensors, &leak_wake_sem);
-#endif
 
 	return Nrf::Matter::StartServer();
 }

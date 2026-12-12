@@ -19,12 +19,6 @@ class AppTask
 
 	CHIP_ERROR StartApp();
 
-#if defined(CONFIG_APP_MATTER_LEAK)
-	/* Read the leak sensor and push Boolean State. Must run on the Matter thread
-	 * (called both from the periodic update and, via ScheduleWork, the leak ISR). */
-	void ReportLeak();
-#endif
-
 #if defined(CONFIG_APP_MATTER_CO2)
 	/* True while the firmware is reflecting sensor state into CurrentMode; the Mode
 	 * Select pre/post attribute callbacks ignore those self-writes. */

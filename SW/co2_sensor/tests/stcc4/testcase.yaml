@@ -1,5 +1,5 @@
 tests:
-  hygrometer.sensor.stcc4:
+  co2_sensor.sensor.stcc4:
     platform_allow:
       - native_sim
       - qemu_cortex_m3
