@@ -2,12 +2,13 @@
 set -euo pipefail
 
 # Lints <build-dir>'s compile_commands.json via run-clang-tidy, which must be on PATH.
-# Usage: ./tidy.sh <build-dir> [source-filter]
+# Usage: ./tidy.sh <build-dir> [source-filter] [app]
 
-BUILD_DIR="${1:?Usage: $0 <build-dir> [source-filter]}"
+BUILD_DIR="${1:?Usage: $0 <build-dir> [source-filter] [app]}"
 SOURCE_FILTER="${2:-}"
+APP="${3:-hygrometer}"
 
-COMPILE_DB="$BUILD_DIR/hygrometer/compile_commands.json"
+COMPILE_DB="$BUILD_DIR/$APP/compile_commands.json"
 if [ ! -f "$COMPILE_DB" ]; then
     echo "Error: $COMPILE_DB not found (was -DCMAKE_EXPORT_COMPILE_COMMANDS=ON passed?)" >&2
     exit 1
