@@ -32,7 +32,8 @@
 LOG_MODULE_REGISTER(sensor_reading, LOG_LEVEL_INF);
 
 /* Declare I2C20 pinctrl config as externally accessible (for "off" state) */
-#if DT_NODE_HAS_STATUS(DT_NODELABEL(bme688), okay)
+#if DT_NODE_HAS_STATUS(DT_NODELABEL(npm2100_ldsw), okay) &&                                        \
+	DT_NODE_HAS_STATUS(DT_NODELABEL(bme688), okay)
 PINCTRL_DT_DEV_CONFIG_DECLARE(DT_NODELABEL(i2c20));
 #endif
 
@@ -63,11 +64,13 @@ static const struct device *bme688_dev = DEVICE_DT_GET(DT_NODELABEL(bme688));
 #if DT_NODE_HAS_STATUS(DT_NODELABEL(bme688), okay)
 #define HAVE_STCC4_BUS 1
 static const struct device *sensor_bus = DEVICE_DT_GET(DT_BUS(DT_NODELABEL(bme688)));
+#if CONFIG_STCC4_ENABLE
 /* Owned by the measurement loop: only sensor_init/sensor_read_stcc4 touch the sensor. */
 static struct stcc4_ctl stcc4_ctl;
 /* Pending STCC4_REQ_*: the one hand-off into the measurement loop, since the BTHome
  * request arrives on the Bluetooth thread. */
 static atomic_t stcc4_request = ATOMIC_INIT(STCC4_REQ_NONE);
+#endif
 #else
 #define HAVE_STCC4_BUS 0
 #endif

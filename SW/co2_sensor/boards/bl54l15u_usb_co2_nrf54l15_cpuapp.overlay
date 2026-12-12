@@ -1,0 +1,13 @@
+/ {
+	aliases {
+		boot-led = &red_led;
+	};
+};
+
+&bt_hci_controller {
+	status = "okay";
+};
+
+&ieee802154 {
+	status = "okay";
+};

@@ -28,14 +28,13 @@ config APP_CO2_RECAL_TARGET_PPM
 	int "CO2 forced-recalibration target (ppm)"
 	default 430
 	range 350 600
-	depends on STCC4_ENABLE
+	depends on STCC4_ENABLE || SCD4X
 	help
-	  Assumed outdoor-air CO2 concentration used as the FRC target by both the
-	  Matter (Mode Select) and BTHome recalibration triggers. Any error here
+	  Assumed outdoor-air CO2 concentration used as the FRC target for the STCC4 and
+	  SCD4x forced recalibration (Matter Mode Select trigger). Any error here
 	  biases every later reading by the same amount, so set it to the actual
 	  clean outdoor air at your location. The default tracks the global average
 	  (~430 ppm in 2026, rising ~2.5 ppm/yr); update it as the baseline drifts.
-	  The BTHome characteristic can still override per-request with a 2-byte value.
 
 config APP_CO2_WARMUP_MIN
 	int "CO2 sensor warm-up after factory reset (minutes)"
@@ -138,38 +137,47 @@ if APP_USE_MATTER
 
 config APP_MATTER_PRESSURE
 	bool "Expose BME688 pressure over Matter (PressureMeasurement)"
-	default y if BME688_ENABLE
+	default y if BME688_ENABLE && !APP_USB_POWERED
 	help
 	  The data model includes the Pressure Measurement cluster on endpoint 1.
-	  Defaults on when the BME688 is enabled.
+	  Defaults on when the BME688 is enabled, except on USB boards: their Air Quality
+	  Sensor endpoint has no pressure, and the BME68x only feeds the CO2 sensor.
 
 config APP_MATTER_CO2
-	bool "Expose STCC4 CO2 over Matter (CarbonDioxideConcentrationMeasurement)"
-	default y if STCC4_ENABLE
+	bool "Expose CO2 over Matter (CarbonDioxideConcentrationMeasurement)"
+	default y if STCC4_ENABLE || SCD4X
 	help
 	  Gates the CO2 concentration cluster instance; must match the selected .zap
-	  or cluster registration fails at init. Keyed off STCC4_ENABLE (STCC4 has no
-	  DT node — it is raw I2C on the BME688 bus).
+	  or cluster registration fails at init. Keyed off STCC4_ENABLE (raw I2C, no DT
+	  node) or SCD4X (set by its enabled DT node).
 
 choice OPENTHREAD_NORDIC_LIBRARY_CONFIGURATION
+	default OPENTHREAD_NORDIC_LIBRARY_FTD if APP_USB_POWERED
 	default OPENTHREAD_NORDIC_LIBRARY_MTD
 endchoice
 
 choice OPENTHREAD_DEVICE_TYPE
+	default OPENTHREAD_FTD if APP_USB_POWERED
 	default OPENTHREAD_MTD
 endchoice
 
+# USB boards are always-on routers, so no ICD. The explicit "default y" matters: a bare
+# "default y if !APP_USB_POWERED" would fall through to NCS's own default y.
 config CHIP_ENABLE_ICD_SUPPORT
+	default n if APP_USB_POWERED
 	default y
 
 config CHIP_ICD_LIT_SUPPORT
+	default n if APP_USB_POWERED
 	default y
 
 config CHIP_ICD_REPORT_ON_ACTIVE_MODE
+	default n if APP_USB_POWERED
 	default y
 
-# Reduce Thread TX output power to 0 dBm for SED device
+# Routers use the radio's full +8 dBm; SEDs are held to 0 dBm.
 config OPENTHREAD_DEFAULT_TX_POWER
+	default 8 if APP_USB_POWERED
 	default 0
 
 # Per-board Matter identity + data model. All PIDs sit inside the built-in test CD's
@@ -186,6 +194,7 @@ config CHIP_DEVICE_PRODUCT_NAME
 	default "Hygrometer"
 
 config NCS_SAMPLE_MATTER_ZAP_FILE_PATH
+	default "${APPLICATION_CONFIG_DIR}/src/default_zap/usb_co2/co2_sensor.zap" if APP_USB_POWERED
 	default "${APPLICATION_CONFIG_DIR}/src/default_zap/v3/hygrometer.zap"
 
 source "$(ZEPHYR_CONNECTEDHOMEIP_MODULE_DIR)/config/nrfconnect/chip-module/Kconfig.features"

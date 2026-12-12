@@ -141,7 +141,8 @@ void AppTask::UpdateSensorAttributes()
 	SensorFaults::Set(sensors.stcc4.self_test_failed);
 #endif
 
-	/* Battery (Power Source on endpoint 0) — present on every board revision.
+#if !defined(CONFIG_APP_USB_POWERED)
+	/* Battery (Power Source on endpoint 0), absent on USB-powered boards.
 	 * battery_health (OK/LOW/CRITICAL = 0/1/2) maps 1:1 onto BatChargeLevelEnum;
 	 * the coarse health is the right fit for the flat CR2 curve. */
 	if (sensors.battery_voltage.valid) {
@@ -162,6 +163,7 @@ void AppTask::UpdateSensorAttributes()
 		/* BatChargeLevel is non-nullable per spec, so it keeps its last value. */
 		Clusters::PowerSource::Attributes::BatPercentRemaining::SetNull(0);
 	}
+#endif
 }
 
 CHIP_ERROR AppTask::Init()
