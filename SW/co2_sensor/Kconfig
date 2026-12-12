@@ -151,6 +151,14 @@ config APP_MATTER_CO2
 	  or cluster registration fails at init. Keyed off STCC4_ENABLE (raw I2C, no DT
 	  node) or SCD4X (set by its enabled DT node).
 
+config APP_MATTER_AIR_QUALITY
+	bool "Expose a CO2-based air quality rating over Matter (AirQuality)"
+	default y if APP_USB_POWERED
+	depends on APP_MATTER_CO2
+	help
+	  The USB boards' data model makes endpoint 1 an Air Quality Sensor. The rating is
+	  derived from CO2 alone; must match the selected .zap, like the other clusters.
+
 choice OPENTHREAD_NORDIC_LIBRARY_CONFIGURATION
 	default OPENTHREAD_NORDIC_LIBRARY_FTD if APP_USB_POWERED
 	default OPENTHREAD_NORDIC_LIBRARY_MTD

@@ -29,6 +29,36 @@ constexpr chip::EndpointId kSensorEndpointId = 1;
 
 Nrf::Matter::IdentifyCluster identify_cluster(kSensorEndpointId);
 
+#if defined(CONFIG_APP_MATTER_AIR_QUALITY)
+/* CO2 alone sets the rating. Good to Moderate are EN 16798-1:2019 Annex B categories I-III
+ * (550/800/1350 ppm above outdoor air, taken as the recalibration target); Poor ends at the
+ * German Environment Agency's 2000 ppm "unacceptable" guide value and Very Poor at the
+ * 5000 ppm 8-hour occupational limit (OSHA PEL). */
+Clusters::AirQuality::AirQualityEnum Co2AirQuality(uint16_t ppm)
+{
+	using Clusters::AirQuality::AirQualityEnum;
+	constexpr uint16_t outdoor = CONFIG_APP_CO2_RECAL_TARGET_PPM;
+	static_assert(outdoor + 1350 < 2000, "Moderate must end below Poor's absolute limit");
+
+	if (ppm <= outdoor + 550) {
+		return AirQualityEnum::kGood;
+	}
+	if (ppm <= outdoor + 800) {
+		return AirQualityEnum::kFair;
+	}
+	if (ppm <= outdoor + 1350) {
+		return AirQualityEnum::kModerate;
+	}
+	if (ppm <= 2000) {
+		return AirQualityEnum::kPoor;
+	}
+	if (ppm <= 5000) {
+		return AirQualityEnum::kVeryPoor;
+	}
+	return AirQualityEnum::kExtremelyPoor;
+}
+#endif
+
 /* Pairing-mode LED: pulse while a commissioning window is open, off otherwise.
  * The board library default instead holds the LED solid on once provisioned,
  * which would drain the battery. Low duty cycle to limit draw during the
@@ -141,6 +171,15 @@ void AppTask::UpdateSensorAttributes()
 	SensorFaults::Set(sensors.co2.self_test_failed);
 #endif
 
+#if defined(CONFIG_APP_MATTER_AIR_QUALITY)
+	/* UpdateAirQuality() reports even an unchanged value, so write only on change. */
+	auto air_quality = sensors.co2.valid ? Co2AirQuality(sensors.co2.co2_ppm)
+					     : Clusters::AirQuality::AirQualityEnum::kUnknown;
+	if (air_quality != air_quality_instance.GetAirQuality()) {
+		air_quality_instance.UpdateAirQuality(air_quality);
+	}
+#endif
+
 #if !defined(CONFIG_APP_USB_POWERED)
 	/* Battery (Power Source on endpoint 0), absent on USB-powered boards.
 	 * battery_health (OK/LOW/CRITICAL = 0/1/2) maps 1:1 onto BatChargeLevelEnum;
@@ -183,6 +222,9 @@ CHIP_ERROR AppTask::Init()
 		ReturnLogErrorOnFailure(co2.Init());
 		co2.SetMinMeasuredValue(MakeNullable(0.0f));
 		co2.SetMaxMeasuredValue(MakeNullable(40000.0f));
+#if defined(CONFIG_APP_MATTER_AIR_QUALITY)
+		ReturnLogErrorOnFailure(Instance().air_quality_instance.Init());
+#endif
 		/* The Mode Select cluster serves SupportedModes via an
 		 * AttributeAccessInterface, so it needs a registered manager or HA
 		 * shows an empty dropdown and ChangeToMode fails. */
