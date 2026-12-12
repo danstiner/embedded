@@ -27,6 +27,15 @@ Correctness
 - [ ] STCC4 status word 0x0004 (also seen: 0x0104) is undocumented, and accurate units on
       this board read it too (SN-0003, 2026-11), so the firmware only logs the word. Ask
       Sensirion what the bits mean.
+- [ ] `sensor_reading.cpp` `sensor_read_stcc4()` warm-up steps: a failed
+      `stcc4_start_continuous()` leaves CO2 unavailable for the whole warm-up with the sensor
+      never warmed up, and a failed `stcc4_stop_continuous()` leaves it in continuous mode
+      until reboot. Neither error reaches the state machine.
+- [ ] `sensor_read_stcc4()` recalibration: one failed reading aborts all 30 (up to an hour at
+      the release cadence). Retry the reading on the next cycle, bounded.
+- [ ] `stcc4_model.h` `stcc4_next_step()`: `cond_until` is stamped before the I2C commands
+      that precede conditioning, so the window ends about 100 ms early after a factory
+      reset. Only matters if the CO2 period divides 22 s.
 
 Efficiency
 - [ ] `sensor_reading.cpp`: the 12 h post-factory-reset warm-up rewrites compensation every
