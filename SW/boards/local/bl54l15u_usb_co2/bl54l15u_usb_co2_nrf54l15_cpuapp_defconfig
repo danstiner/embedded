@@ -1,0 +1,11 @@
+# GPIO for boot LED
+CONFIG_GPIO=y
+
+# ARM MPU
+CONFIG_ARM_MPU=y
+
+# The app enables the UART console; keep serial off for images that don't use it
+CONFIG_SERIAL=n
+
+# Use Nordic Softdevice Controller (not open-source LL)
+CONFIG_BT_LL_SW_SPLIT=n
