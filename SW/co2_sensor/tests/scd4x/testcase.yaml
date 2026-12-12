@@ -1,0 +1,9 @@
+tests:
+  co2_sensor.sensor.scd4x:
+    platform_allow:
+      - native_sim
+      - qemu_cortex_m3
+    tags:
+      - scd4x
+      - sensor
+      - unit

@@ -131,14 +131,14 @@ void AppTask::UpdateSensorAttributes()
 #endif
 
 #if defined(CONFIG_APP_MATTER_CO2)
-	if (sensors.stcc4.valid) {
+	if (sensors.co2.valid) {
 		co2_instance.SetMeasuredValue(
-			DataModel::MakeNullable(static_cast<float>(sensors.stcc4.co2_ppm)));
+			DataModel::MakeNullable(static_cast<float>(sensors.co2.co2_ppm)));
 	} else {
 		co2_instance.SetMeasuredValue(DataModel::NullNullable);
 	}
 	ReflectCo2Mode();
-	SensorFaults::Set(sensors.stcc4.self_test_failed);
+	SensorFaults::Set(sensors.co2.self_test_failed);
 #endif
 
 #if !defined(CONFIG_APP_USB_POWERED)

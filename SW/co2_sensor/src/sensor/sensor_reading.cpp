@@ -1,8 +1,4 @@
-/*
- * Shared sensor reading module
- *
- * Extracted from bthome/main.cpp — used by both BTHome and Matter builds.
- */
+/* Shared sensor reading module */
 
 #include "sensor_reading.h"
 #include "sht4x.h"
@@ -67,8 +63,8 @@ static const struct device *sensor_bus = DEVICE_DT_GET(DT_BUS(DT_NODELABEL(bme68
 #if CONFIG_STCC4_ENABLE
 /* Owned by the measurement loop: only sensor_init/sensor_read_stcc4 touch the sensor. */
 static struct stcc4_ctl stcc4_ctl;
-/* Pending STCC4_REQ_*: the one hand-off into the measurement loop, since the BTHome
- * request arrives on the Bluetooth thread. */
+/* Pending STCC4_REQ_*: the hand-off into the measurement loop. Both sides run on the CHIP
+ * thread today; the atomic keeps it safe if that changes. */
 static atomic_t stcc4_request = ATOMIC_INIT(STCC4_REQ_NONE);
 #endif
 #else
@@ -195,8 +191,8 @@ static void stcc4_push_compensation(const sensor_state &state)
 static void stcc4_report_debug(sensor_state &state, int16_t co2)
 {
 	if (IS_ENABLED(CONFIG_APP_CO2_REPORT_DURING_CALIBRATION) && co2 >= 0) {
-		state.stcc4.co2_ppm = (uint16_t)co2;
-		state.stcc4.valid = true;
+		state.co2.co2_ppm = (uint16_t)co2;
+		state.co2.valid = true;
 	}
 }
 #endif /* HAVE_STCC4_BUS && CONFIG_STCC4_ENABLE */
@@ -280,7 +276,7 @@ void sensor_init(sensor_state &state)
 			present = stcc4_probe(sensor_bus);
 		}
 		if (present) {
-			state.have_stcc4 = true;
+			state.have_co2 = true;
 			stcc4_ctl.discards_remaining = STCC4_BYPASS_DISCARDS;
 			LOG_INF("STCC4 detected");
 			/* Clear any persisted testing mode (it pauses ASC) and log a one-shot
@@ -295,7 +291,7 @@ void sensor_init(sensor_state &state)
 					LOG_INF("STCC4 self-test: pass (0x%04X)", self_test);
 				} else {
 					LOG_ERR("STCC4 self-test: FAIL (0x%04X)", self_test);
-					state.stcc4.self_test_failed = true;
+					state.co2.self_test_failed = true;
 				}
 			}
 			/* Conditioning runs inside the sensor; don't block boot on it.
@@ -311,7 +307,7 @@ void sensor_init(sensor_state &state)
 
 	/* If no I2C20 sensors found, disable LDOSW and suspend I2C20 to save power */
 #if DT_NODE_HAS_STATUS(DT_NODELABEL(npm2100_ldsw), okay)
-	if (!state.have_bme688 && !state.have_stcc4) {
+	if (!state.have_bme688 && !state.have_co2) {
 		const struct device *ldsw = DEVICE_DT_GET(DT_NODELABEL(npm2100_ldsw));
 		if (device_is_ready(ldsw)) {
 			regulator_disable(ldsw);
@@ -483,7 +479,7 @@ int sensor_read_stcc4(sensor_state &state)
 	/* Only this thread clears a pending request, so it can't change before the clear below. */
 	const uint32_t request = (uint32_t)atomic_get(&stcc4_request);
 
-	if (!state.have_stcc4) {
+	if (!state.have_co2) {
 		/* Consume it anyway, so it can't stay pending forever. */
 		atomic_clear(&stcc4_request);
 		return -ENODEV;
@@ -505,7 +501,7 @@ int sensor_read_stcc4(sensor_state &state)
 	int ret;
 
 	/* Every maintenance step reports CO2 unavailable; only MEASURE sets it valid. */
-	state.stcc4.valid = false;
+	state.co2.valid = false;
 
 	switch (step) {
 	case STCC4_STEP_WAIT:
@@ -629,8 +625,8 @@ int sensor_read_stcc4(sensor_state &state)
 		return 0;
 	}
 
-	state.stcc4.co2_ppm = co2;
-	state.stcc4.valid = true;
+	state.co2.co2_ppm = co2;
+	state.co2.valid = true;
 
 	return 0;
 #else
@@ -755,7 +751,7 @@ int sensor_read_battery(sensor_state &state)
 #endif
 }
 
-/* ---- One measurement cycle (shared cadence for BTHome + Matter) ---- */
+/* ---- One measurement cycle ---- */
 void sensor_read_cycle(sensor_state &state, uint32_t cycle)
 {
 	/* Read temperature first to limit any heating cross-contamination. */
