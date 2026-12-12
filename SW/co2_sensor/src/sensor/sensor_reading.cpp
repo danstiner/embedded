@@ -2,6 +2,7 @@
 
 #include "sensor_reading.h"
 #include "sht4x.h"
+#include "scd4x_co2.h"
 #include "stcc4.h"
 #include "stcc4_model.h"
 
@@ -303,6 +304,10 @@ void sensor_init(sensor_state &state)
 			LOG_INF("STCC4 not present — skipping");
 		}
 	}
+#endif
+
+#if IS_ENABLED(CONFIG_SCD4X)
+	scd4x_co2_init(state);
 #endif
 
 	/* If no I2C20 sensors found, disable LDOSW and suspend I2C20 to save power */
@@ -758,9 +763,13 @@ void sensor_read_cycle(sensor_state &state, uint32_t cycle)
 	sensor_read_sht4x(state);
 
 	/* Read after SHT4 to get fresh tempature/humidity compensation. */
+#if IS_ENABLED(CONFIG_SCD4X)
+	scd4x_co2_read(state);
+#else
 	if (cycle % CONFIG_APP_CO2_INTERVAL_DIVISOR == 0) {
 		sensor_read_stcc4(state);
 	}
+#endif
 
 	/* Read last to limit heating cross-contamination from gas sensing. */
 	if (cycle % CONFIG_APP_PRESSURE_INTERVAL_DIVISOR == 0) {
@@ -807,7 +816,9 @@ void sensor_request_stcc4_factory_reset(void)
 
 enum co2_state sensor_co2_state(void)
 {
-#if HAVE_STCC4_BUS && CONFIG_STCC4_ENABLE
+#if IS_ENABLED(CONFIG_SCD4X)
+	return scd4x_co2_state();
+#elif HAVE_STCC4_BUS && CONFIG_STCC4_ENABLE
 	/* A request not yet picked up already counts, so a second one is refused. */
 	const uint32_t request = (uint32_t)atomic_get(&stcc4_request);
 

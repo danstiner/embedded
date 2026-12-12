@@ -1,5 +1,6 @@
 #include "app_task.h"
 #include "co2_mode_manager.h"
+#include "scd4x_co2.h"
 
 #include <app-common/zap-generated/ids/Attributes.h>
 #include <app-common/zap-generated/ids/Clusters.h>
@@ -48,9 +49,15 @@ void MatterPostAttributeChangeCallback(const chip::app::ConcreteAttributePath &a
 		 * so Measure (0) only lands when idle and is a no-op. */
 		if (value != nullptr && size >= 1) {
 			if (*value == Co2Cal::kModeRecalibrate) {
+#if IS_ENABLED(CONFIG_SCD4X)
+				scd4x_co2_request_recal(CONFIG_APP_CO2_RECAL_TARGET_PPM);
+			} else if (*value == Co2Cal::kModeFactoryReset) {
+				scd4x_co2_request_factory_reset();
+#else
 				sensor_request_stcc4_recal(CONFIG_APP_CO2_RECAL_TARGET_PPM);
 			} else if (*value == Co2Cal::kModeFactoryReset) {
 				sensor_request_stcc4_factory_reset();
+#endif
 			}
 		}
 	}
