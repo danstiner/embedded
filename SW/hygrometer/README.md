@@ -11,6 +11,8 @@ The `bl54l15u_hygrometer` board has two hardware revisions:
 
 This project also can be used with the BL54L15u DevKit.
 
+From 0.2.0 on, 2026v3 Matter releases are built from [`../co2_sensor`](../co2_sensor).
+
 ## Build Instructions
 
 Debug build advertising over BLE in the BTHome format, with RTT logging:
