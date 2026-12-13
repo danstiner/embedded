@@ -11,7 +11,9 @@
 #include <app/server/AppDelegate.h>
 #if defined(CONFIG_APP_MATTER_CO2)
 #include "co2_mode_manager.h"
+#if defined(CONFIG_STCC4_ENABLE)
 #include "sensor_faults.h"
+#endif
 #endif
 
 #include <zephyr/logging/log.h>
@@ -189,7 +191,9 @@ void AppTask::UpdateSensorAttributes()
 		co2_instance.SetMeasuredValue(DataModel::NullNullable);
 	}
 	ReflectCo2Mode();
+#if defined(CONFIG_STCC4_ENABLE)
 	SensorFaults::Set(sensors.co2.self_test_failed);
+#endif
 #endif
 
 #if defined(CONFIG_APP_MATTER_AIR_QUALITY)
@@ -233,8 +237,10 @@ CHIP_ERROR AppTask::Init()
 	/* Drives the pairing-mode LED; registered via the server init params so it
 	 * also sees the autostart commissioning window opened during Server::Init(). */
 	initData.mServerInitParams->appDelegate = &window_led_delegate;
-#if defined(CONFIG_APP_MATTER_CO2)
+#if defined(CONFIG_STCC4_ENABLE)
 	SensorFaults::Init();
+#endif
+#if defined(CONFIG_APP_MATTER_CO2)
 	/* The CO2 instance's Init() checks the ember endpoint table, which is only
 	 * populated by Server::Init() on the Matter thread; defer it to the
 	 * post-server-init callback (same pattern as the NCS thermostat sample). */
