@@ -2,3 +2,6 @@
 
 # vscode
 .vscode/
+
+# TODO lists stay local
+TODO.md
