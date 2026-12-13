@@ -56,8 +56,11 @@ if(CONFIG_APP_USE_MATTER)
   # zcl_callbacks.cpp provides the MatterPostAttributeChangeCallback override.
   target_sources_ifdef(CONFIG_APP_MATTER_CO2 app PRIVATE
     src/matter/co2_mode_manager.cpp
-    src/matter/sensor_faults.cpp
     src/matter/zcl_callbacks.cpp
+  )
+  # Only the STCC4 reports a sensor fault (a failed boot self-test).
+  target_sources_ifdef(CONFIG_STCC4_ENABLE app PRIVATE
+    src/matter/sensor_faults.cpp
   )
   ncs_configure_data_model()
 endif()

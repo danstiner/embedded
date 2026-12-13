@@ -7,8 +7,6 @@
 #include <app/clusters/concentration-measurement-server/concentration-measurement-server.h>
 #include <platform/CHIPDeviceLayer.h>
 
-struct Identify;
-
 class AppTask
 {
       public:

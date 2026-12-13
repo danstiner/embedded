@@ -26,8 +26,7 @@ struct co2_reading {
 	bool self_test_failed; /* boot self-test (§3.4.12) */
 };
 
-/* Coarse battery health. For a flat-curve coin cell this is more meaningful than
- * a percentage; values mirror Matter's Power Source BatChargeLevel enum. */
+/* Coarse battery health; values mirror Matter's Power Source BatChargeLevel enum. */
 enum battery_health {
 	BATTERY_OK = 0,
 	BATTERY_LOW = 1,
@@ -39,8 +38,7 @@ struct battery_voltage_reading {
 	bool valid;
 };
 
-/* Charge estimate. ADC boards (CR2) derive it from the voltage; PMIC boards need the
- * fuel gauge, so a board can have battery_voltage without battery_soc. */
+/* Charge estimate from the fuel gauge, so a board can have battery_voltage without it. */
 struct battery_soc_reading {
 	enum battery_health health;
 	uint8_t percent; /* 0-100 */
@@ -78,12 +76,6 @@ void sensor_read_cycle(sensor_state &state, uint32_t cycle);
 
 /** Initialize fuel gauge; sets state.have_battery_soc on success. Call once after sensor_init. */
 void sensor_fuel_gauge_init(sensor_state &state);
-
-/** Inform fuel gauge of upcoming idle/sleep period.
- *  Call before entering low-power sleep so the library can account for
- *  discharge accurately during sleep when fuel-guage processing is
- * not being run by sensor_read_battery(). */
-void sensor_fuel_gauge_idle_set(const sensor_state &state);
 
 /** Current STCC4 maintenance state. Values are 1:1 with the Matter Mode Select modes
  *  (Co2Cal::kModeNormal/kModeRecalibrate/kModeFactoryReset) so the Matter layer can

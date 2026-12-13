@@ -1,10 +1,6 @@
 #include <dt-bindings/regulator/npm2100.h>
 
 / {
-	aliases {
-		boot-led = &red_led;
-	};
-
 	/* Matter's DK button library requires a /buttons gpio-keys node. The v4
 	 * board has no user button, so keep an empty node here (applies to every
 	 * revision); the 2026v3 board overlay adds the actual P0.04 button as the
