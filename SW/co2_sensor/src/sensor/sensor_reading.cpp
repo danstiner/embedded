@@ -1,13 +1,11 @@
 /* Shared sensor reading module */
 
 #include "sensor_reading.h"
-#include "sht4x.h"
 #include "scd4x_co2.h"
 #include "stcc4.h"
 #include "stcc4_model.h"
 
 #include <zephyr/device.h>
-#include <zephyr/drivers/adc.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/i2c.h>
 #include <zephyr/drivers/sensor.h>
@@ -15,11 +13,6 @@
 #include <zephyr/drivers/pinctrl.h>
 #include <zephyr/pm/device.h>
 #include <zephyr/kernel.h>
-
-#if DT_NODE_HAS_STATUS(DT_NODELABEL(npm1304_charger), okay)
-#include <zephyr/drivers/sensor/npm13xx_charger.h>
-#include <zephyr/drivers/mfd/npm13xx.h>
-#endif
 
 #if IS_ENABLED(CONFIG_NRF_FUEL_GAUGE)
 #include <nrf_fuel_gauge.h>
@@ -72,94 +65,25 @@ static atomic_t stcc4_request = ATOMIC_INIT(STCC4_REQ_NONE);
 #define HAVE_STCC4_BUS 0
 #endif
 
-/* Battery voltage sources.
- *
- * HAVE_BATT_PMIC: nPM2100/nPM1304 PMIC fuel gauge (Zephyr sensor driver).
- * HAVE_BATT_ADC:  raw CR2 coin cell measured via SAADC internal VDD (2026v4 —
- *                 no PMIC). The two are mutually exclusive in practice. */
+/* Battery voltage: the 2026v3's nPM2100. The USB boards report no battery. */
 #if DT_NODE_HAS_STATUS(DT_NODELABEL(npm2100_vbat), okay)
 static const struct device *vbat_dev = DEVICE_DT_GET(DT_NODELABEL(npm2100_vbat));
 #define HAVE_BATT_PMIC 1
-#elif DT_NODE_HAS_STATUS(DT_NODELABEL(npm1304_charger), okay)
-static const struct device *vbat_dev = DEVICE_DT_GET(DT_NODELABEL(npm1304_charger));
-#define HAVE_BATT_PMIC 1
-#endif
-
-#if DT_NODE_EXISTS(DT_NODELABEL(vbatt)) && DT_NODE_HAS_STATUS(DT_NODELABEL(adc), okay)
-static const struct adc_dt_spec vbatt_adc = ADC_DT_SPEC_GET(DT_NODELABEL(vbatt));
-#define HAVE_BATT_ADC 1
-#endif
-
-#ifndef HAVE_BATT_PMIC
+#else
 #define HAVE_BATT_PMIC 0
 #endif
-#ifndef HAVE_BATT_ADC
-#define HAVE_BATT_ADC 0
-#endif
-#define HAVE_BATT (HAVE_BATT_PMIC || HAVE_BATT_ADC)
 
 /* ---- Fuel gauge state ---- */
 #if IS_ENABLED(CONFIG_NRF_FUEL_GAUGE)
 
-#if IS_ENABLED(CONFIG_NRF_FUEL_GAUGE_VARIANT_SECONDARY_CELL)
-static const struct battery_model battery_model = {
-#include "battery_model.inc"
-};
-#elif IS_ENABLED(CONFIG_NRF_FUEL_GAUGE_VARIANT_PRIMARY_CELL)
+BUILD_ASSERT(IS_ENABLED(CONFIG_NRF_FUEL_GAUGE_VARIANT_PRIMARY_CELL), "2xAAA primary cells only");
 static const struct battery_model_primary battery_model_primary = {
 #include <battery_models/primary_cell/2SAAA_Alkaline.inc>
 };
-#endif
 
 static int64_t fg_ref_time;
-static float fg_last_soc;
-static float fg_last_v = 3.0f;
-static float fg_last_t = 25.0f;
 
 #endif /* CONFIG_NRF_FUEL_GAUGE */
-
-/* ---- Helper: CR2 (Li-MnO2) voltage → coarse battery health ---- */
-#if HAVE_BATT_ADC
-/* CR2 voltage → coarse health with hysteresis. Thresholds sit at the knee of the
- * Li-MnO2 curve: LOW ~2.80 V (~20% left), CRITICAL ~2.65 V (~7% left). The ~50 mV
- * gap between enter/clear keeps the state from flapping on the flat plateau. */
-static enum battery_health cr2_health(int32_t mv)
-{
-	static enum battery_health h = BATTERY_OK;
-	switch (h) {
-	case BATTERY_OK:
-		if (mv <= 2650) {
-			h = BATTERY_CRITICAL;
-		} else if (mv <= 2800) {
-			h = BATTERY_LOW;
-		}
-		break;
-	case BATTERY_LOW:
-		if (mv <= 2650) {
-			h = BATTERY_CRITICAL;
-		} else if (mv >= 2850) {
-			h = BATTERY_OK;
-		}
-		break;
-	case BATTERY_CRITICAL:
-		if (mv >= 2850) {
-			h = BATTERY_OK;
-		} else if (mv >= 2700) {
-			h = BATTERY_LOW;
-		}
-		break;
-	}
-	return h;
-}
-
-/* Coarse CR2 charge estimate from terminal voltage. The Li-MnO2 curve is flat, so
- * this is only a rough gauge: 0% at 2.50 V, 100% at 3.00 V, clamped, monotonic. */
-static uint8_t cr2_percent(int32_t mv)
-{
-	int32_t pct = (mv - 2500) * 100 / 500;
-	return (uint8_t)CLAMP(pct, 0, 100);
-}
-#endif /* HAVE_BATT_ADC */
 
 #if HAVE_BATT_PMIC && IS_ENABLED(CONFIG_NRF_FUEL_GAUGE)
 /* Fuel-gauge SoC% → coarse health enum */
@@ -198,28 +122,6 @@ static void stcc4_report_debug(sensor_state &state, int16_t co2)
 }
 #endif /* HAVE_STCC4_BUS && CONFIG_STCC4_ENABLE */
 
-/* ---- Charge state update (nPM1304 / secondary cell only) ---- */
-#if IS_ENABLED(CONFIG_NRF_FUEL_GAUGE_VARIANT_SECONDARY_CELL) &&                                    \
-	DT_NODE_HAS_STATUS(DT_NODELABEL(npm1304_charger), okay)
-static void charge_status_inform(int32_t chg_status)
-{
-	union nrf_fuel_gauge_ext_state_info_data info;
-
-	if (chg_status & BIT(1)) {
-		info.charge_state = NRF_FUEL_GAUGE_CHARGE_STATE_COMPLETE;
-	} else if (chg_status & BIT(2)) {
-		info.charge_state = NRF_FUEL_GAUGE_CHARGE_STATE_TRICKLE;
-	} else if (chg_status & BIT(3)) {
-		info.charge_state = NRF_FUEL_GAUGE_CHARGE_STATE_CC;
-	} else if (chg_status & BIT(4)) {
-		info.charge_state = NRF_FUEL_GAUGE_CHARGE_STATE_CV;
-	} else {
-		info.charge_state = NRF_FUEL_GAUGE_CHARGE_STATE_IDLE;
-	}
-	nrf_fuel_gauge_ext_state_update(NRF_FUEL_GAUGE_EXT_STATE_INFO_CHARGE_STATE_CHANGE, &info);
-}
-#endif
-
 /* ---- Sensor init ---- */
 void sensor_init(sensor_state &state)
 {
@@ -235,9 +137,6 @@ void sensor_init(sensor_state &state)
 	/* LDOSW is enabled via regulator-boot-on in DTS to power I2C20 sensors */
 
 #if HAVE_BME688 && CONFIG_BME688_ENABLE
-	/* Wait for sensor start-up */
-	k_msleep(2);
-
 	if (device_is_ready(bme688_dev)) {
 		state.have_bme688 = true;
 		/* Disable the gas hotplate: we read only pressure, but the driver enables run_gas
@@ -336,14 +235,6 @@ void sensor_init(sensor_state &state)
 		state.have_battery_voltage = true;
 		LOG_INF("Battery sensor ready");
 	}
-#elif HAVE_BATT_ADC
-	if (adc_is_ready_dt(&vbatt_adc) && adc_channel_setup_dt(&vbatt_adc) == 0) {
-		state.have_battery_voltage = true;
-		state.have_battery_soc = true;
-		LOG_INF("Battery ADC ready");
-	} else {
-		LOG_WRN("Battery ADC not ready");
-	}
 #endif
 }
 
@@ -366,30 +257,13 @@ void sensor_fuel_gauge_init(sensor_state &state)
 
 	sensor_channel_get(vbat_dev, SENSOR_CHAN_GAUGE_VOLTAGE, &sv);
 	fg_params.v0 = (float)sv.val1 + (float)sv.val2 / 1000000.f;
-	fg_last_v = fg_params.v0;
 
-#if IS_ENABLED(CONFIG_NRF_FUEL_GAUGE_VARIANT_SECONDARY_CELL)
-	fg_params.model = &battery_model;
-
-	sensor_channel_get(vbat_dev, SENSOR_CHAN_GAUGE_TEMP, &sv);
-	fg_params.t0 = (float)sv.val1 + (float)sv.val2 / 1000000.f;
-	fg_last_t = fg_params.t0;
-
-	sensor_channel_get(vbat_dev, SENSOR_CHAN_GAUGE_AVG_CURRENT, &sv);
-	fg_params.i0 = -((float)sv.val1 + (float)sv.val2 / 1000000.f);
-
-	struct sensor_value sv_cc;
-	sensor_channel_get(vbat_dev, SENSOR_CHAN_GAUGE_DESIRED_CHARGING_CURRENT, &sv_cc);
-	float max_current = (float)sv_cc.val1 + (float)sv_cc.val2 / 1000000.f;
-#elif IS_ENABLED(CONFIG_NRF_FUEL_GAUGE_VARIANT_PRIMARY_CELL)
 	fg_params.model_primary = &battery_model_primary;
 
 	sensor_channel_get(vbat_dev, SENSOR_CHAN_DIE_TEMP, &sv);
 	fg_params.t0 = (float)sv.val1 + (float)sv.val2 / 1000000.f;
-	fg_last_t = fg_params.t0;
 
 	fg_params.i0 = 0.0f;
-#endif
 
 	int fg_ret = nrf_fuel_gauge_init(&fg_params, nullptr);
 	if (fg_ret < 0) {
@@ -397,21 +271,10 @@ void sensor_fuel_gauge_init(sensor_state &state)
 		return;
 	}
 
-#if IS_ENABLED(CONFIG_NRF_FUEL_GAUGE_VARIANT_SECONDARY_CELL)
-	union nrf_fuel_gauge_ext_state_info_data fg_info;
-
-	fg_info.charge_current_limit = max_current;
-	nrf_fuel_gauge_ext_state_update(NRF_FUEL_GAUGE_EXT_STATE_INFO_CHARGE_CURRENT_LIMIT,
-					&fg_info);
-
-	fg_info.charge_term_current = max_current / 10.f;
-	nrf_fuel_gauge_ext_state_update(NRF_FUEL_GAUGE_EXT_STATE_INFO_TERM_CURRENT, &fg_info);
-#endif
-
 	state.have_battery_soc = true;
 	LOG_INF("Fuel gauge initialized (%s)", nrf_fuel_gauge_version);
 	fg_ref_time = k_uptime_get();
-#endif /* CONFIG_NRF_FUEL_GAUGE && HAVE_BATT */
+#endif /* CONFIG_NRF_FUEL_GAUGE && HAVE_BATT_PMIC */
 }
 
 /* ---- Read SHT4x ---- */
@@ -642,43 +505,7 @@ int sensor_read_stcc4(sensor_state &state)
 /* ---- Read battery ---- */
 int sensor_read_battery(sensor_state &state)
 {
-#if HAVE_BATT_ADC
-	if (!state.have_battery_voltage) {
-		return -ENODEV;
-	}
-
-	int16_t sample = 0;
-	struct adc_sequence seq = {
-		.buffer = &sample,
-		.buffer_size = sizeof(sample),
-	};
-	adc_sequence_init_dt(&vbatt_adc, &seq);
-
-	int ret = adc_read_dt(&vbatt_adc, &seq);
-	if (ret) {
-		LOG_WRN("Battery ADC read failed: %d", ret);
-		state.battery_voltage.valid = false;
-		state.battery_soc.valid = false;
-		return ret;
-	}
-
-	int32_t mv = sample;
-	adc_raw_to_millivolts_dt(&vbatt_adc, &mv);
-	if (mv < 0) {
-		mv = 0;
-	}
-
-	state.battery_voltage.millivolts = (uint16_t)mv;
-	state.battery_soc.health = cr2_health(mv);
-	state.battery_soc.percent = cr2_percent(mv);
-	state.battery_voltage.valid = true;
-	state.battery_soc.valid = true;
-	LOG_INF("BAT_V: %d.%03dV (%s)", mv / 1000, mv % 1000,
-		state.battery_soc.health == BATTERY_OK    ? "ok"
-		: state.battery_soc.health == BATTERY_LOW ? "LOW"
-							  : "CRITICAL");
-	return 0;
-#elif HAVE_BATT_PMIC
+#if HAVE_BATT_PMIC
 	if (!state.have_battery_voltage || !device_is_ready(vbat_dev)) {
 		return -ENODEV;
 	}
@@ -713,36 +540,13 @@ int sensor_read_battery(sensor_state &state)
 		float v = (float)voltage.val1 + (float)voltage.val2 / 1000000.f;
 		float t, i;
 
-#if IS_ENABLED(CONFIG_NRF_FUEL_GAUGE_VARIANT_SECONDARY_CELL) &&                                    \
-	DT_NODE_HAS_STATUS(DT_NODELABEL(npm1304_charger), okay)
-		sensor_channel_get(vbat_dev, SENSOR_CHAN_GAUGE_TEMP, &sv_temp);
-		t = (float)sv_temp.val1 + (float)sv_temp.val2 / 1000000.f;
-
-		struct sensor_value sv_current;
-		sensor_channel_get(vbat_dev, SENSOR_CHAN_GAUGE_AVG_CURRENT, &sv_current);
-		i = -((float)sv_current.val1 + (float)sv_current.val2 / 1000000.f);
-
-		static int32_t prev_chg = -1;
-		struct sensor_value sv_status;
-		sensor_channel_get(vbat_dev,
-				   (enum sensor_channel)SENSOR_CHAN_NPM13XX_CHARGER_STATUS,
-				   &sv_status);
-		if (sv_status.val1 != prev_chg) {
-			prev_chg = sv_status.val1;
-			charge_status_inform(sv_status.val1);
-		}
-#elif IS_ENABLED(CONFIG_NRF_FUEL_GAUGE_VARIANT_PRIMARY_CELL)
 		sensor_channel_get(vbat_dev, SENSOR_CHAN_DIE_TEMP, &sv_temp);
 		t = (float)sv_temp.val1 + (float)sv_temp.val2 / 1000000.f;
 		i = 1.0e-3f;
-#endif
 
 		float delta = (float)k_uptime_delta(&fg_ref_time) / 1000.f;
-		fg_last_soc = nrf_fuel_gauge_process(v, i, t, delta, nullptr);
-		fg_last_v = v;
-		fg_last_t = t;
-
-		uint8_t soc = CLAMP((int)fg_last_soc, 0, 100);
+		const float soc_pct = nrf_fuel_gauge_process(v, i, t, delta, nullptr);
+		uint8_t soc = CLAMP((int)soc_pct, 0, 100);
 		state.battery_soc.health = soc_health(soc);
 		state.battery_soc.percent = soc;
 		state.battery_soc.valid = true;
@@ -777,15 +581,6 @@ void sensor_read_cycle(sensor_state &state, uint32_t cycle)
 	}
 
 	sensor_read_battery(state);
-}
-
-void sensor_fuel_gauge_idle_set(const sensor_state &state)
-{
-#if IS_ENABLED(CONFIG_NRF_FUEL_GAUGE) && HAVE_BATT_PMIC
-	if (state.have_battery_soc) {
-		nrf_fuel_gauge_idle_set(fg_last_v, fg_last_t, 10e-6f);
-	}
-#endif
 }
 
 /* ---- STCC4 maintenance requests ---- */
