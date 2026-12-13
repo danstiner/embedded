@@ -183,6 +183,11 @@ config CHIP_ICD_REPORT_ON_ACTIVE_MODE
 	default n if APP_USB_POWERED
 	default y
 
+# No reset button on the USB boards, so a hang would stay hung until power is pulled. Feeding
+# every 5 min would wake a sleepy device, so battery boards go without.
+config NCS_SAMPLE_MATTER_WATCHDOG
+	default y if APP_USB_POWERED
+
 # Routers use the radio's full +8 dBm; SEDs are held to 0 dBm.
 config OPENTHREAD_DEFAULT_TX_POWER
 	default 8 if APP_USB_POWERED

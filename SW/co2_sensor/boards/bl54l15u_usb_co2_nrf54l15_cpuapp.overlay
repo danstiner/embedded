@@ -11,3 +11,7 @@
 &ieee802154 {
 	status = "okay";
 };
+
+&wdt31 {
+	status = "okay";
+};

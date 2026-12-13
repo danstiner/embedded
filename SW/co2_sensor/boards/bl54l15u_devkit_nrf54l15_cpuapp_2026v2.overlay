@@ -12,6 +12,10 @@
 	status = "okay";
 };
 
+&wdt31 {
+	status = "okay";
+};
+
 /* The SCD43's 205 mA peaks plus the radio exceed the 100 mA default. No battery
  * on the stand-in: without one the charger cycles at the termination voltage.
  */
