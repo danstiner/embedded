@@ -66,6 +66,7 @@ jobs:
           - board: bl54l15u_usb_co2/nrf54l15/cpuapp
             name: bl54l15u_usb_co2
             release: true
+            uart: true
           - board: bl54l15u_devkit@2026v2/nrf54l15/cpuapp
             name: bl54l15u_devkit
             release: false
@@ -106,6 +107,19 @@ jobs:
             -DSB_EXTRA_CONF_FILE=sysbuild_extra_matter.conf \
             -Dmcuboot_EXTRA_CONF_FILE="$(pwd)/co2_sensor/sysbuild/mcuboot.conf;$(pwd)/co2_sensor/sysbuild/mcuboot_extra_rtt.conf"
 
+      - name: Build Matter Debug (UART)
+        if: matrix.uart
+        working-directory: SW
+        run: |
+          west build \
+            -b ${{ matrix.board }} \
+            --build-dir build-uart \
+            co2_sensor \
+            -- -DBOARD_ROOT=$(pwd) \
+            -DEXTRA_CONF_FILE="prj_extra_uart.conf;prj_extra_matter.conf" \
+            -DSB_EXTRA_CONF_FILE=sysbuild_extra_matter.conf \
+            -Dmcuboot_EXTRA_CONF_FILE="$(pwd)/co2_sensor/sysbuild/mcuboot.conf;$(pwd)/co2_sensor/sysbuild/mcuboot_extra_uart.conf"
+
       - name: Install clang-tidy
         if: matrix.release
         run: |
@@ -124,6 +138,19 @@ jobs:
             -DSB_EXTRA_CONF_FILE=sysbuild_extra_matter.conf \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
+      # The app has to fit the secondary slot for OTA, so catch growth in the PR that causes it.
+      - name: Check release flash headroom
+        if: matrix.release
+        working-directory: SW/build-matter/co2_sensor/zephyr
+        run: |
+          source <(grep -E '^CONFIG_(FLASH_LOAD_SIZE|ROM_END_OFFSET)=' .config)
+          free=$(( CONFIG_FLASH_LOAD_SIZE - CONFIG_ROM_END_OFFSET - $(stat -c %s zephyr.bin) ))
+          echo "Release image: $free B of flash free"
+          if [ "$free" -lt 32768 ]; then
+            echo "::error::Release image has $free B free, under the 32 KiB floor"
+            exit 1
+          fi
+
       - name: Run clang-tidy (Matter)
         if: matrix.release
         working-directory: SW
@@ -140,6 +167,7 @@ jobs:
           path: |
             SW/build/dfu_application.zip
             SW/build-matter/dfu_application.zip
+            SW/build-matter/matter.ota
 
   unit-test:
     needs: resolve-toolchain
