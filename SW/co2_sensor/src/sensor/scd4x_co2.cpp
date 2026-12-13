@@ -24,10 +24,10 @@ static const struct i2c_dt_spec scd4x_i2c = I2C_DT_SPEC_GET(DT_NODELABEL(scd4x))
 
 /* Low-power periodic mode makes a sample every 30 s and the loop's cadence drifts against it, so
  * a cycle can land before the next sample: repeat the last one until it is three periods old,
- * then report none, as the sensor has stopped. */
+ * then report none and restart the sensor, which has stopped. */
 #define SAMPLE_MAX_AGE_MS (3 * 30 * MSEC_PER_SEC)
-static uint16_t last_ppm; /* 0: none since boot or the last restart */
-static int64_t last_sample_ms;
+static uint16_t last_ppm;      /* 0: none since boot or the last restart */
+static int64_t last_sample_ms; /* the last sample, boot or restart, whichever is latest */
 
 /* Owned by the measurement loop. scd4x_request is the hand-off from Mode Select; both run on the
  * CHIP thread today, the atomic keeps it safe if that changes. */
@@ -113,7 +113,8 @@ static void measure(sensor_state &state)
 	}
 
 	bool ready;
-	int err = data_ready(&ready);
+	const int ready_err = data_ready(&ready);
+	int err = ready_err;
 
 	if (err == 0 && ready) {
 		err = sensor_sample_fetch(scd4x_dev);
@@ -131,8 +132,16 @@ static void measure(sensor_state &state)
 		last_sample_ms = k_uptime_get();
 		LOG_INF("SCD4x: CO2=%u ppm", last_ppm);
 	}
-	if (last_ppm == 0 || k_uptime_get() - last_sample_ms > SAMPLE_MAX_AGE_MS) {
-		LOG_INF("SCD4x: no recent sample");
+	if (k_uptime_get() - last_sample_ms > SAMPLE_MAX_AGE_MS) {
+		/* A sensor that answers but never has a sample was reset on its own (a supply
+		 * dip) and sits idle; only the driver's init started it measuring. */
+		if (ready_err == 0) {
+			LOG_WRN("SCD4x: no sample in %d s, restarting", SAMPLE_MAX_AGE_MS / 1000);
+			ctl.restart_owed = true;
+		}
+		return;
+	}
+	if (last_ppm == 0) {
 		return;
 	}
 
@@ -191,5 +200,6 @@ void scd4x_co2_read(sensor_state &state)
 
 	/* Never report a sample from before a restart, FRC or factory reset. */
 	last_ppm = 0;
+	last_sample_ms = k_uptime_get();
 	scd4x_step_done(&ctl, step, err);
 }
