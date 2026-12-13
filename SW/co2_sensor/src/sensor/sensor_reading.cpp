@@ -161,13 +161,13 @@ static uint8_t cr2_percent(int32_t mv)
 }
 #endif /* HAVE_BATT_ADC */
 
-#if HAVE_BATT_PMIC
+#if HAVE_BATT_PMIC && IS_ENABLED(CONFIG_NRF_FUEL_GAUGE)
 /* Fuel-gauge SoC% → coarse health enum */
 static enum battery_health soc_health(uint8_t soc)
 {
 	return soc <= 5 ? BATTERY_CRITICAL : soc <= 15 ? BATTERY_LOW : BATTERY_OK;
 }
-#endif /* HAVE_BATT_PMIC */
+#endif /* HAVE_BATT_PMIC && CONFIG_NRF_FUEL_GAUGE */
 
 #if HAVE_STCC4_BUS && CONFIG_STCC4_ENABLE
 /* Push this cycle's SHT4x RH/T (and BME688 pressure, when valid) to the STCC4 as
