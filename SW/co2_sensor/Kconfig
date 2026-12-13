@@ -2,6 +2,7 @@ config APP_MEASUREMENT_INTERVAL_SEC
 	int "Measurement interval (seconds)"
 	default 30 if APP_USB_POWERED
 	default 60
+	range 1 3600
 	help
 	  Time between periodic measurements.
 
