@@ -55,6 +55,8 @@ static inline enum scd4x_step scd4x_next_step(struct scd4x_ctl *c, uint32_t requ
 	}
 
 	if (c->restart_owed) {
+		/* The sensor stopped measuring, so a pending FRC waits the full time again. */
+		c->recal_wait = recal_wait_cycles;
 		return SCD4X_STEP_RESTART;
 	}
 	if (c->skip > 0) {

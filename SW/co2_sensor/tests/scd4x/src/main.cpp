@@ -149,6 +149,24 @@ ZTEST(scd4x_model, test_request_dropped_when_restart_keeps_failing)
 	zassert_equal(cycle(), SCD4X_STEP_SKIP);
 }
 
+ZTEST(scd4x_model, test_restart_during_recal_waits_full_recal)
+{
+	cycle(430);
+	for (int i = 1; i < 5; i++) {
+		cycle();
+	}
+	ctl.restart_owed = true; /* the sensor stopped, one cycle before FRC */
+	zassert_equal(cycle(), SCD4X_STEP_RESTART);
+	zassert_equal(cycle(), SCD4X_STEP_SKIP);
+	zassert_equal(cycle(), SCD4X_STEP_SKIP);
+	for (int i = 0; i < 6; i++) {
+		zassert_equal(cycle(), SCD4X_STEP_MEASURE);
+		zassert_equal(ctl.state, CO2_STATE_RECALIBRATE);
+	}
+	zassert_equal(cycle(), SCD4X_STEP_FRC);
+	zassert_equal(ctl.recal_target_ppm, 430);
+}
+
 ZTEST(scd4x_model, test_pressure_bounds)
 {
 	zassert_true(scd4x_pressure_ok(700));
