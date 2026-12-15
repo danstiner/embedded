@@ -497,8 +497,13 @@ int main(void)
 			charge_status_inform(fg_charge_status);
 		}
 
-		float soc = nrf_fuel_gauge_process(fg_voltage_f, -fg_current_f, fg_temp_f, fg_delta,
-						   nullptr);
+		float soc;
+		int fg_err = nrf_fuel_gauge_process(fg_voltage_f, -fg_current_f, fg_temp_f,
+						    fg_delta, &soc, nullptr);
+		if (fg_err < 0) {
+			LOG_ERR("Fuel gauge process failed: %d", fg_err);
+			continue;
+		}
 		uint8_t soc_pct = (uint8_t)CLAMP((int)soc, 0, 100);
 		uint16_t voltage_mv = (uint16_t)(fg_voltage_f * 1000.f);
 
