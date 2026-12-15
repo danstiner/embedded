@@ -541,8 +541,9 @@ are expected: SBU2 tied to VDD, SBU1 and the BME68x's SDO tied to ground.
 
 - The SCD43's self-calibration needs weekly exposure to fresh air; in a room that never
   drops to 400 ppm the reading drifts, so firmware should allow a forced recalibration.
-- Whether Zephyr's SCD4x driver accepts the SCD43 is unchecked; the command set is the
-  SCD41's.
+- Zephyr's SCD4x driver with compatible `sensirion,scd41` drives the SCD43 (checked 2026-12-11 on
+  DevKit #4): about 700 ppm CO2 indoors on every 30 s cycle from the first, and ambient-pressure
+  writes from the DevKit's BME680 are accepted.
 - The SCD43's 5 s mode (15 mA) or 30 s low power mode (3.2 mA) is a firmware choice. The
   datasheet states CO2 accuracy for the 5 s mode only; the 30 s mode more than halves the
   board's self-heating.
