@@ -109,6 +109,11 @@ CO2-calibration GATT characteristic (`a1b2c3d4-…-781`; empty for the default t
   it cannot be cancelled. A reboot abandons it, and the unit then reports the uncalibrated
   reading as valid; recalibrate by hand once it has levelled off.
 
+If a recalibration or factory reset fails, the unit raises a sensor fault (General Diagnostics
+*ActiveHardwareFaults* = Sensor; Home Assistant's *Active hardware faults* entity, disabled by
+default) and its readings are uncalibrated. Run *Recalibrate* again: the fault clears when one
+succeeds. It is not stored, so a reboot also clears it.
+
 ## References
 
 - [nRF54L15 Product Specification](https://infocenter.nordicsemi.com/topic/ps_nrf54l15/index.html)

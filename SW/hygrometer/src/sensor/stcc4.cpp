@@ -309,17 +309,7 @@ int stcc4_force_recalibration(const struct device *i2c, uint16_t target_co2_ppm,
 	}
 
 	/* Datasheet Table 11: applied correction C_FRC = Output - 32768 (ppm, signed). */
-	int delta = correction - 32768;
-
-	/* Implausible in outdoor air: likely a bad target or no valid reading to correct
-	 * against. The sensor has already applied it, so this only reports the failure. */
-	if (delta > 3000 || delta < -3000) {
-		LOG_ERR("FRC applied an implausible correction (raw=0x%04X, %d ppm)", correction,
-			delta);
-		return -EIO;
-	}
-
-	LOG_INF("FRC raw=0x%04X, correction=%d ppm", correction, delta);
+	LOG_INF("FRC raw=0x%04X, correction=%d ppm", correction, correction - 32768);
 	return 0;
 }
 

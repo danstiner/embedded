@@ -56,6 +56,9 @@ struct stcc4_ctl {
 	uint16_t recal_target_ppm;
 	uint8_t recal_shots_remaining;
 	uint8_t discards_remaining;
+	/* A recalibration or factory reset failed. Latched until an FRC succeeds (or a
+	 * reboot): only a recalibration fixes it. */
+	bool cal_fault;
 };
 
 /* Factory reset sequence: warm-up, settle, then a recalibration to recal_target_ppm. */
@@ -153,8 +156,14 @@ static inline bool stcc4_request_taken(const struct stcc4_ctl *c, enum stcc4_ste
 	return step != STCC4_STEP_WAIT || c->state != CO2_STATE_MEASURE;
 }
 
-/* An I2C step failed mid-operation: drop back to normal measurement. The caller
- * puts the sensor to sleep. */
+/* The FRC that ends STCC4_STEP_RECAL_FRC succeeded or failed. */
+static inline void stcc4_frc_done(struct stcc4_ctl *c, bool ok)
+{
+	c->cal_fault = !ok;
+}
+
+/* An I2C step failed mid-operation: drop back to normal measurement, uncalibrated. The
+ * caller puts the sensor to sleep. */
 static inline void stcc4_abort(struct stcc4_ctl *c)
 {
 	/* A failed factory reset may still have run (only its reply lost), restarting the
@@ -166,4 +175,5 @@ static inline void stcc4_abort(struct stcc4_ctl *c)
 	c->cond_until = 0;
 	c->warmup_until = 0;
 	c->settle_until = 0;
+	c->cal_fault = true;
 }

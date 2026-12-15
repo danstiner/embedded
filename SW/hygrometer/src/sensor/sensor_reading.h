@@ -108,6 +108,10 @@ enum co2_state {
  *  Call from the measurement-loop thread. */
 enum co2_state sensor_co2_state(void);
 
+/** True once a recalibration or factory reset failed; cleared by the next successful
+ *  recalibration, or a reboot. Call from the measurement-loop thread. */
+bool sensor_co2_cal_fault(void);
+
 /** Request a forced recalibration of the STCC4 to target_ppm (datasheet §3.4.15).
  *  Non-destructive: a new FRC replaces the previous correction offset. Safe from any
  *  thread and returns immediately; the measurement loop picks the request up on its

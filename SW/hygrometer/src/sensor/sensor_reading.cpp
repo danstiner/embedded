@@ -546,6 +546,7 @@ int sensor_read_stcc4(sensor_state &state)
 			ret = stcc4_force_recalibration(sensor_bus, stcc4_ctl.recal_target_ppm,
 							correction);
 			stcc4_enter_sleep(sensor_bus);
+			stcc4_frc_done(&stcc4_ctl, ret == 0);
 			if (ret) {
 				LOG_ERR("STCC4 recal: failed (%d)", ret);
 			} else {
@@ -576,7 +577,14 @@ int sensor_read_stcc4(sensor_state &state)
 		 * continuous mode until the window ends. */
 		LOG_INF("STCC4 factory reset: warming up %d min in continuous mode",
 			CONFIG_APP_CO2_WARMUP_MIN);
-		return stcc4_start_continuous(sensor_bus);
+		ret = stcc4_start_continuous(sensor_bus);
+		if (ret) {
+			/* An FRC on an unwarmed sensor would pass as a good calibration. */
+			LOG_ERR("STCC4 factory reset: warm-up start failed (%d), aborting", ret);
+			stcc4_enter_sleep(sensor_bus);
+			stcc4_abort(&stcc4_ctl);
+		}
+		return ret;
 
 	case STCC4_STEP_WARMUP_READ:
 		/* The sensor is in continuous mode: read it without triggering a
@@ -833,5 +841,14 @@ enum co2_state sensor_co2_state(void)
 	return stcc4_ctl.state;
 #else
 	return CO2_STATE_MEASURE;
+#endif
+}
+
+bool sensor_co2_cal_fault(void)
+{
+#if HAVE_STCC4_BUS && CONFIG_STCC4_ENABLE
+	return stcc4_ctl.cal_fault;
+#else
+	return false;
 #endif
 }

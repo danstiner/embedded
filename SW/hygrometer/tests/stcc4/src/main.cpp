@@ -1,7 +1,8 @@
 /*
  * Unit tests for the STCC4 maintenance state machine (src/sensor/stcc4_model.h):
  * which action the measurement loop takes on each CO2 cycle while measuring,
- * recalibrating, and warming up after a factory reset.
+ * recalibrating, and warming up after a factory reset, then a whole factory reset against
+ * a fake sensor at the release timing.
  */
 
 #include <zephyr/ztest.h>
@@ -197,4 +198,171 @@ ZTEST(stcc4_model, test_abort_clears_factory_reset)
 	zassert_equal(ctl.state, CO2_STATE_MEASURE);
 	zassert_equal(ctl.settle_until, 0);
 	zassert_equal(cycle(), STCC4_STEP_MEASURE);
+}
+
+/*
+ * A whole factory reset at the release timing (120 s CO2 interval, 12 h warm-up, 24 h
+ * settle), with a fake sensor behind the same step handling as sensor_read_stcc4().
+ */
+#define E2E_INTERVAL_MS (120 * 1000)
+#define E2E_WARMUP_MS   (720LL * 60 * 1000)
+#define E2E_SETTLE_MS   (1440LL * 60 * 1000)
+
+static const struct stcc4_reset_cfg e2e_cfg = {E2E_WARMUP_MS, E2E_SETTLE_MS, 430};
+
+static struct {
+	bool frc_fails;
+	bool shot_fails;    /* a recalibration single-shot */
+	bool command_fails; /* factory reset, start continuous */
+} sensor;
+
+/* Whether the last cycle's reading was reported as CO2. */
+static bool e2e_reported;
+
+static enum stcc4_step e2e_cycle(uint32_t request = STCC4_REQ_NONE)
+{
+	now += E2E_INTERVAL_MS;
+	e2e_reported = false;
+	const enum stcc4_step step = stcc4_next_step(&ctl, now, request, &e2e_cfg);
+
+	switch (step) {
+	case STCC4_STEP_RECAL_SHOT:
+	case STCC4_STEP_RECAL_FRC:
+		if (sensor.shot_fails) {
+			stcc4_abort(&ctl);
+		} else if (step == STCC4_STEP_RECAL_FRC) {
+			stcc4_frc_done(&ctl, !sensor.frc_fails);
+		}
+		break;
+
+	case STCC4_STEP_BEGIN_FACTORY_RESET:
+	case STCC4_STEP_BEGIN_WARMUP:
+		if (sensor.command_fails) {
+			stcc4_abort(&ctl);
+		}
+		break;
+
+	case STCC4_STEP_END_WARMUP:
+	case STCC4_STEP_SETTLE:
+	case STCC4_STEP_MEASURE:
+		if (ctl.discards_remaining > 0) {
+			ctl.discards_remaining--;
+		} else {
+			e2e_reported = ctl.state == CO2_STATE_MEASURE;
+		}
+		break;
+
+	default:
+		break;
+	}
+	return step;
+}
+
+/* Factory reset through warm-up and settle, up to the cycle that starts the recalibration. */
+static void e2e_reset_to_recal(void)
+{
+	zassert_equal(e2e_cycle(STCC4_REQ_FACTORY_RESET), STCC4_STEP_BEGIN_FACTORY_RESET);
+	const int64_t start = now;
+
+	zassert_equal(e2e_cycle(), STCC4_STEP_BEGIN_WARMUP);
+	const int64_t warmup_end = now + E2E_WARMUP_MS;
+
+	while (now + E2E_INTERVAL_MS < warmup_end) {
+		zassert_equal(e2e_cycle(), STCC4_STEP_WARMUP_READ);
+	}
+	zassert_equal(e2e_cycle(), STCC4_STEP_END_WARMUP);
+	zassert_equal(now, warmup_end);
+
+	while (now + E2E_INTERVAL_MS < warmup_end + E2E_SETTLE_MS) {
+		zassert_equal(e2e_cycle(), STCC4_STEP_SETTLE);
+		zassert_equal(ctl.state, CO2_STATE_FACTORY_RESET);
+		zassert_false(e2e_reported);
+	}
+	zassert_equal(e2e_cycle(), STCC4_STEP_BEGIN_RECAL);
+	zassert_equal(ctl.state, CO2_STATE_RECALIBRATE);
+	zassert_equal(ctl.recal_target_ppm, 430);
+	/* One cycle of conditioning, then the two windows: 36 h 02 min. */
+	zassert_equal(now - start, E2E_INTERVAL_MS + E2E_WARMUP_MS + E2E_SETTLE_MS);
+}
+
+/* The recalibration's shots and FRC, from the cycle after BEGIN_RECAL: one hour. */
+static void e2e_recal_to_frc(void)
+{
+	const int64_t start = now;
+
+	for (int i = 0; i < STCC4_RECAL_SHOTS - 1; i++) {
+		zassert_equal(e2e_cycle(), STCC4_STEP_RECAL_SHOT, "shot %d", i + 1);
+		zassert_equal(ctl.state, CO2_STATE_RECALIBRATE);
+	}
+	zassert_equal(e2e_cycle(), STCC4_STEP_RECAL_FRC);
+	zassert_equal(now - start, STCC4_RECAL_SHOTS * E2E_INTERVAL_MS);
+}
+
+static void e2e_assert_reports(void)
+{
+	zassert_equal(e2e_cycle(), STCC4_STEP_MEASURE);
+	zassert_true(e2e_reported);
+}
+
+static void e2e_before(void *)
+{
+	before(NULL);
+	sensor = {};
+}
+
+ZTEST_SUITE(stcc4_e2e, NULL, NULL, e2e_before, NULL, NULL);
+
+ZTEST(stcc4_e2e, test_factory_reset_ends_calibrated)
+{
+	ctl.cal_fault = true; /* left by an earlier failure */
+
+	e2e_reset_to_recal();
+	e2e_recal_to_frc();
+	zassert_false(ctl.cal_fault, "cleared by the FRC");
+	e2e_assert_reports();
+}
+
+ZTEST(stcc4_e2e, test_frc_failure_faults_until_a_recal_succeeds)
+{
+	sensor.frc_fails = true;
+	e2e_reset_to_recal();
+	zassert_false(ctl.cal_fault);
+	e2e_recal_to_frc();
+	zassert_true(ctl.cal_fault);
+	e2e_assert_reports();
+	zassert_true(ctl.cal_fault);
+
+	sensor.frc_fails = false;
+	zassert_equal(e2e_cycle(430), STCC4_STEP_BEGIN_RECAL);
+	e2e_recal_to_frc();
+	zassert_false(ctl.cal_fault);
+	e2e_assert_reports();
+}
+
+ZTEST(stcc4_e2e, test_recal_shot_failure_faults)
+{
+	e2e_reset_to_recal();
+	sensor.shot_fails = true;
+	zassert_equal(e2e_cycle(), STCC4_STEP_RECAL_SHOT);
+	zassert_true(ctl.cal_fault);
+	e2e_assert_reports();
+}
+
+ZTEST(stcc4_e2e, test_failed_factory_reset_command_faults)
+{
+	sensor.command_fails = true;
+	zassert_equal(e2e_cycle(STCC4_REQ_FACTORY_RESET), STCC4_STEP_BEGIN_FACTORY_RESET);
+	zassert_true(ctl.cal_fault);
+	zassert_equal(e2e_cycle(), STCC4_STEP_MEASURE);
+	zassert_equal(ctl.state, CO2_STATE_MEASURE);
+}
+
+ZTEST(stcc4_e2e, test_failed_warmup_start_faults)
+{
+	zassert_equal(e2e_cycle(STCC4_REQ_FACTORY_RESET), STCC4_STEP_BEGIN_FACTORY_RESET);
+	sensor.command_fails = true;
+	zassert_equal(e2e_cycle(), STCC4_STEP_BEGIN_WARMUP);
+	zassert_true(ctl.cal_fault);
+	zassert_equal(e2e_cycle(), STCC4_STEP_MEASURE);
+	zassert_equal(ctl.state, CO2_STATE_MEASURE);
 }
