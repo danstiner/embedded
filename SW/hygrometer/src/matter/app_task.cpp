@@ -184,7 +184,7 @@ void AppTask::UpdateSensorAttributes()
 		co2_instance.SetMeasuredValue(DataModel::NullNullable);
 	}
 	ReflectCo2Mode();
-	SensorFaults::Set(sensors.stcc4.self_test_failed);
+	SensorFaults::Set(sensors.stcc4.self_test_failed || sensor_co2_cal_fault());
 #endif
 
 	/* Battery (Power Source on endpoint 0) — present on every board revision.

@@ -96,8 +96,8 @@ void sensor_fuel_gauge_idle_set(const sensor_state &state);
 
 /** Current STCC4 maintenance state. Values are 1:1 with the Matter Mode Select modes
  *  (Co2Cal::kModeNormal/kModeRecalibrate/kModeFactoryReset) so the Matter layer can
- *  reflect this straight into CurrentMode. FACTORY_RESET covers both the reset itself
- *  and the long warm-up that follows it. */
+ *  reflect this straight into CurrentMode. FACTORY_RESET covers the reset, warm-up and
+ *  settle period; the recalibration that ends it shows as RECALIBRATE. */
 enum co2_state {
 	CO2_STATE_MEASURE = 0,
 	CO2_STATE_RECALIBRATE = 1,
@@ -107,6 +107,10 @@ enum co2_state {
 /** Current CO2 maintenance state, counting a request the loop has not picked up yet.
  *  Call from the measurement-loop thread. */
 enum co2_state sensor_co2_state(void);
+
+/** True once a recalibration or factory reset failed; cleared by the next successful
+ *  recalibration, or a reboot. Call from the measurement-loop thread. */
+bool sensor_co2_cal_fault(void);
 
 /** Request a forced recalibration of the STCC4 to target_ppm (datasheet §3.4.15).
  *  Non-destructive: a new FRC replaces the previous correction offset. Safe from any
@@ -119,7 +123,8 @@ void sensor_request_stcc4_recal(uint16_t target_ppm);
 
 /** Request an STCC4 factory reset (datasheet §3.4.11): wipes FRC + ASC history and
  *  re-enables the bypass phase. Destructive recovery for a unit stuck at the
- *  placeholder/floor; followed by conditioning and the CONFIG_APP_CO2_WARMUP_MIN
- *  continuous-mode warm-up, all driven by the measurement loop. Same hand-off and
- *  drop rules as sensor_request_stcc4_recal(). */
+ *  placeholder/floor; followed by conditioning, the CONFIG_APP_CO2_WARMUP_MIN
+ *  continuous-mode warm-up, CONFIG_APP_CO2_SETTLE_MIN of single-shots and a
+ *  recalibration to CONFIG_APP_CO2_RECAL_TARGET_PPM, all driven by the measurement
+ *  loop. Same hand-off and drop rules as sensor_request_stcc4_recal(). */
 void sensor_request_stcc4_factory_reset(void);
