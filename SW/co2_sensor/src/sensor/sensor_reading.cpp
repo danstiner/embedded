@@ -545,7 +545,12 @@ int sensor_read_battery(sensor_state &state)
 		i = 1.0e-3f;
 
 		float delta = (float)k_uptime_delta(&fg_ref_time) / 1000.f;
-		const float soc_pct = nrf_fuel_gauge_process(v, i, t, delta, nullptr);
+		float soc_pct;
+		int fg_err = nrf_fuel_gauge_process(v, i, t, delta, &soc_pct, nullptr);
+		if (fg_err < 0) {
+			LOG_WRN("Fuel gauge process failed: %d", fg_err);
+			return 0;
+		}
 		uint8_t soc = CLAMP((int)soc_pct, 0, 100);
 		state.battery_soc.health = soc_health(soc);
 		state.battery_soc.percent = soc;

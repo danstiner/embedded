@@ -734,7 +734,10 @@ int sensor_read_battery(sensor_state &state)
 #endif
 
 		float delta = (float)k_uptime_delta(&fg_ref_time) / 1000.f;
-		fg_last_soc = nrf_fuel_gauge_process(v, i, t, delta, nullptr);
+		int fg_err = nrf_fuel_gauge_process(v, i, t, delta, &fg_last_soc, nullptr);
+		if (fg_err < 0) {
+			LOG_WRN("Fuel gauge process failed: %d", fg_err);
+		}
 		fg_last_v = v;
 		fg_last_t = t;
 

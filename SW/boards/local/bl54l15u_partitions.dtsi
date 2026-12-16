@@ -38,7 +38,7 @@
 			reg = <0xc1000 DT_SIZE_K(724)>;
 		};
 
-		factory_data: partition@176000 {
+		factory_data_partition: partition@176000 {
 			label = "factory-data";
 			reg = <0x176000 DT_SIZE_K(4)>;
 		};
@@ -47,12 +47,5 @@
 			label = "storage";
 			reg = <0x177000 DT_SIZE_K(24)>;
 		};
-	};
-};
-
-/ {
-	aliases {
-		/* Matter FactoryDataProvider resolves DT_ALIAS(factory_data). */
-		factory-data = &factory_data;
 	};
 };
