@@ -38,7 +38,7 @@ enum scd4x_step {
 	SCD4X_STEP_FACTORY_RESET,
 };
 
-/* The caller has taken the request out of the hand-off, so it is applied or dropped here.
+/* The caller clears the request after this call, so it is applied or dropped here.
  * The wait before FRC lets the sensor measure in the current environment (datasheet: at
  * least 3 minutes of operation). */
 static inline enum scd4x_step scd4x_next_step(struct scd4x_ctl *c, uint32_t request,
@@ -92,8 +92,8 @@ static inline void scd4x_step_done(struct scd4x_ctl *c, enum scd4x_step step, in
 			c->restart_owed = false;
 			c->skip = SCD4X_RESTART_SKIP;
 		} else {
-			/* Drop an accepted request the sensor cannot run so Mode Select never
-			 * sticks. */
+			/* Drop an accepted request the sensor cannot run so a maintenance request
+			 * never sticks. */
 			c->state = CO2_STATE_MEASURE;
 		}
 		break;
