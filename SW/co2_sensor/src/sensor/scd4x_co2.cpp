@@ -29,9 +29,10 @@ static const struct i2c_dt_spec scd4x_i2c = I2C_DT_SPEC_GET(DT_NODELABEL(scd4x))
 static uint16_t last_ppm;      /* 0: none since boot or the last restart */
 static int64_t last_sample_ms; /* the last sample, boot or restart, whichever is latest */
 
-/* Owned by the measurement loop. scd4x_request is the hand-off from Mode Select; both run on the
- * CHIP thread today, the atomic keeps it safe if that changes. */
+/* ctl is owned by the measurement loop; ctl_state mirrors ctl.state for other threads.
+ * scd4x_request is the hand-off from the maintenance requester. */
 static struct scd4x_ctl ctl;
+static atomic_t ctl_state = ATOMIC_INIT(CO2_STATE_MEASURE);
 static atomic_t scd4x_request = ATOMIC_INIT(SCD4X_REQ_NONE);
 static bool present;
 
@@ -48,7 +49,7 @@ static void submit_request(uint32_t request)
 {
 	if (!present) {
 		LOG_WRN("SCD4x absent, ignoring request");
-	} else if (ctl.state != CO2_STATE_MEASURE) {
+	} else if (atomic_get(&ctl_state) != CO2_STATE_MEASURE) {
 		/* scd4x_next_step() would drop it. */
 		LOG_WRN("SCD4x maintenance in progress, ignoring request");
 	} else if (!atomic_cas(&scd4x_request, SCD4X_REQ_NONE, (atomic_val_t)request)) {
@@ -76,7 +77,7 @@ enum co2_state scd4x_co2_state(void)
 	if (request != SCD4X_REQ_NONE) {
 		return CO2_STATE_RECALIBRATE;
 	}
-	return ctl.state;
+	return (enum co2_state)atomic_get(&ctl_state);
 }
 
 /* The driver's fetch succeeds and keeps its old sample when none is ready, so ask the sensor
@@ -155,9 +156,14 @@ void scd4x_co2_read(sensor_state &state)
 		return;
 	}
 
-	const uint32_t request = (uint32_t)atomic_set(&scd4x_request, SCD4X_REQ_NONE);
+	const uint32_t request = (uint32_t)atomic_get(&scd4x_request);
 	const enum scd4x_step step = scd4x_next_step(
 		&ctl, request, DIV_ROUND_UP(180, CONFIG_APP_MEASUREMENT_INTERVAL_SEC));
+	/* Mirror first, then clear: another thread never sees an accepted request vanish. */
+	atomic_set(&ctl_state, ctl.state);
+	if (request != SCD4X_REQ_NONE) {
+		atomic_clear(&scd4x_request);
+	}
 	int err = 0;
 
 	state.co2.valid = false;
@@ -202,4 +208,5 @@ void scd4x_co2_read(sensor_state &state)
 	last_ppm = 0;
 	last_sample_ms = k_uptime_get();
 	scd4x_step_done(&ctl, step, err);
+	atomic_set(&ctl_state, ctl.state);
 }

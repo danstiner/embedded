@@ -55,10 +55,11 @@ static const struct device *bme688_dev = DEVICE_DT_GET(DT_NODELABEL(bme688));
 #define HAVE_STCC4_BUS 1
 static const struct device *sensor_bus = DEVICE_DT_GET(DT_BUS(DT_NODELABEL(bme688)));
 #if CONFIG_STCC4_ENABLE
-/* Owned by the measurement loop: only sensor_init/sensor_read_stcc4 touch the sensor. */
+/* stcc4_ctl is owned by the measurement loop (only sensor_init/sensor_read_stcc4 touch the
+ * sensor); stcc4_ctl_state mirrors its state for other threads. stcc4_request (pending
+ * STCC4_REQ_*) is the hand-off into the measurement loop. */
 static struct stcc4_ctl stcc4_ctl;
-/* Pending STCC4_REQ_*: the hand-off into the measurement loop. Both sides run on the CHIP
- * thread today; the atomic keeps it safe if that changes. */
+static atomic_t stcc4_ctl_state = ATOMIC_INIT(CO2_STATE_MEASURE);
 static atomic_t stcc4_request = ATOMIC_INIT(STCC4_REQ_NONE);
 #endif
 #else
@@ -357,6 +358,8 @@ int sensor_read_stcc4(sensor_state &state)
 	const enum stcc4_step step = stcc4_next_step(
 		&stcc4_ctl, uptime_ms, request, (int64_t)CONFIG_APP_CO2_WARMUP_MIN * 60 * 1000);
 
+	atomic_set(&stcc4_ctl_state, stcc4_ctl.state);
+
 	if (request != STCC4_REQ_NONE && stcc4_request_taken(&stcc4_ctl, step)) {
 		atomic_clear(&stcc4_request);
 		if (step != STCC4_STEP_BEGIN_RECAL && step != STCC4_STEP_BEGIN_FACTORY_RESET) {
@@ -395,6 +398,7 @@ int sensor_read_stcc4(sensor_state &state)
 			LOG_ERR("STCC4 recal: reading %d failed (%d), aborting", shot, ret);
 			stcc4_enter_sleep(sensor_bus);
 			stcc4_abort(&stcc4_ctl);
+			atomic_set(&stcc4_ctl_state, stcc4_ctl.state);
 			return ret;
 		}
 
@@ -428,6 +432,7 @@ int sensor_read_stcc4(sensor_state &state)
 			LOG_ERR("STCC4 factory reset failed: %d", ret);
 			stcc4_enter_sleep(sensor_bus);
 			stcc4_abort(&stcc4_ctl);
+			atomic_set(&stcc4_ctl_state, stcc4_ctl.state);
 			return ret;
 		}
 		/* Factory reset re-enabled the bypass phase; condition the sensor. */
@@ -628,7 +633,7 @@ enum co2_state sensor_co2_state(void)
 	if (request != STCC4_REQ_NONE) {
 		return CO2_STATE_RECALIBRATE;
 	}
-	return stcc4_ctl.state;
+	return (enum co2_state)atomic_get(&stcc4_ctl_state);
 #else
 	return CO2_STATE_MEASURE;
 #endif

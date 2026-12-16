@@ -6,7 +6,7 @@
 /* Each reading's `valid` flag is true when the last *attempted* read of that
  * sensor succeeded. It persists across divisor skip cycles — a skip is not a
  * read — so the last value keeps being reported until the next attempt.
- * Consumers treat invalid as unknown: Matter writes null. */
+ * Consumers treat invalid as unknown: e.g. report null/NaN. */
 
 struct sht4x_reading {
 	int16_t temperature_cC; /* 0.01 deg C units */
@@ -15,7 +15,7 @@ struct sht4x_reading {
 };
 
 struct bme688_reading {
-	int16_t pressure_hPa; /* hPa = 0.1 kPa, the Matter PressureMeasurement encoding */
+	int16_t pressure_hPa; /* hPa = 0.1 kPa */
 	uint32_t pressure_Pa; /* Pa  (STCC4 compensation) */
 	bool valid;
 };
@@ -26,7 +26,7 @@ struct co2_reading {
 	bool self_test_failed; /* boot self-test (§3.4.12) */
 };
 
-/* Coarse battery health; values mirror Matter's Power Source BatChargeLevel enum. */
+/* Coarse battery health; values match the Matter Power Source BatChargeLevel enum. */
 enum battery_health {
 	BATTERY_OK = 0,
 	BATTERY_LOW = 1,
@@ -77,9 +77,9 @@ void sensor_read_cycle(sensor_state &state, uint32_t cycle);
 /** Initialize fuel gauge; sets state.have_battery_soc on success. Call once after sensor_init. */
 void sensor_fuel_gauge_init(sensor_state &state);
 
-/** Current STCC4 maintenance state. Values are 1:1 with the Matter Mode Select modes
- *  (Co2Cal::kModeNormal/kModeRecalibrate/kModeFactoryReset) so the Matter layer can
- *  reflect this straight into CurrentMode. FACTORY_RESET covers both the reset itself
+/** Current STCC4 maintenance state. Numeric values are the Matter Mode Select modes
+ *  (Co2Cal::kModeNormal/kModeRecalibrate/kModeFactoryReset); the Matter layer reflects
+ *  them straight into CurrentMode. FACTORY_RESET covers both the reset itself
  *  and the long warm-up that follows it. */
 enum co2_state {
 	CO2_STATE_MEASURE = 0,
@@ -88,7 +88,7 @@ enum co2_state {
 };
 
 /** Current CO2 maintenance state, counting a request the loop has not picked up yet.
- *  Call from the measurement-loop thread. */
+ *  Safe from any thread. */
 enum co2_state sensor_co2_state(void);
 
 /** Request a forced recalibration of the STCC4 to target_ppm (datasheet §3.4.15).
