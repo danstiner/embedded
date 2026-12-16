@@ -31,7 +31,7 @@ config APP_CO2_RECAL_TARGET_PPM
 	depends on STCC4_ENABLE || SCD4X
 	help
 	  Assumed outdoor-air CO2 concentration used as the FRC target for the STCC4 and
-	  SCD4x forced recalibration (Matter Mode Select trigger). Any error here
+	  SCD4x forced recalibration. Any error here
 	  biases every later reading by the same amount, so set it to the actual
 	  clean outdoor air at your location. The default tracks the global average
 	  (~430 ppm in 2026, rising ~2.5 ppm/yr); update it as the baseline drifts.
@@ -80,7 +80,13 @@ config APP_USE_MATTER
 	bool "Use Matter/Thread"
 	default n
 	help
-	  Required: the build refuses to configure without it.
+	  Exactly one of APP_USE_MATTER or APP_USE_ZIGBEE is required.
+
+config APP_USE_ZIGBEE
+	bool "Use Zigbee router (USB boards)"
+	default n
+	help
+	  Exactly one of APP_USE_MATTER or APP_USE_ZIGBEE is required.
 
 # Advertised BLE name, selected by board so it matches the product identity.
 # BT_DEVICE_NAME is a Zephyr symbol (sourced via Kconfig.zephyr below); our

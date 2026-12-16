@@ -1,0 +1,32 @@
+/* Zigbee layout: keep boot/slot0/slot1 from bl54l15u_partitions.dtsi (so MCUboot is
+ * unchanged) and re-carve the 28 KB above the slots, Matter factory data and storage,
+ * for ZBOSS. 24 KB NVRAM is below upstream's 32 KB for nRF54L15, to fit that 28 KB;
+ * 2 x 12 KB pages meet ZBOSS's requirement.
+ */
+/delete-node/ &factory_data_partition;
+/delete-node/ &storage_partition;
+
+&cpuapp_rram {
+	partitions {
+		zboss_nvram: partition@176000 {
+			label = "zboss_nvram";
+			reg = <0x176000 DT_SIZE_K(24)>;
+		};
+
+		zboss_product_config: partition@17c000 {
+			label = "zboss_product_config";
+			reg = <0x17c000 DT_SIZE_K(4)>;
+		};
+	};
+};
+
+/* ZBOSS needs a dedicated hardware timer; nothing else here uses timer20. */
+/ {
+	chosen {
+		ncs,zigbee-timer = &timer20;
+	};
+};
+
+&timer20 {
+	status = "okay";
+};

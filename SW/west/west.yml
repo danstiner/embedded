@@ -11,3 +11,7 @@ manifest:
       revision: v3.4.3
       import:
         path-prefix: west/ncs
+    - name: ncs-zigbee
+      remote: ncs
+      revision: v1.4.1
+      path: west/ncs/ncs-zigbee
