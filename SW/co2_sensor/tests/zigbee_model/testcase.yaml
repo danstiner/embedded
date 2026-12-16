@@ -1,0 +1,9 @@
+tests:
+  co2_sensor.zigbee_model:
+    platform_allow:
+      - native_sim
+      - qemu_cortex_m3
+    tags:
+      - zigbee_model
+      - zigbee
+      - unit

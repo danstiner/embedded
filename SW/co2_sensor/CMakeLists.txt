@@ -71,5 +71,8 @@ if(CONFIG_APP_USE_MATTER)
 endif()
 
 if(CONFIG_APP_USE_ZIGBEE)
+  # ZBOSS only builds this cluster under its test-only ZB_ALL_DEVICE_SUPPORT; the ZBOSS
+  # sources and the app both need to see it.
+  zephyr_compile_definitions(ZB_ZCL_SUPPORT_CLUSTER_CARBON_DIOXIDE_MEASUREMENT=1)
   target_sources(app PRIVATE src/zigbee/main.cpp)
 endif()
