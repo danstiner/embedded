@@ -2,43 +2,22 @@ name: Build hygrometer
 
 on:
   push:
-    paths:
+    branches: [main]
+    paths: &paths
       - SW/hygrometer/**
       - SW/boards/local/bl54l15u_devkit/**
       - SW/boards/local/bl54l15u_hygrometer/**
+      - SW/boards/local/bl54l15u_partitions.dtsi
       - SW/west/**
       - SW/tidy.sh
       - .github/workflows/hygrometer.yml
+      - .github/workflows/ncs-toolchain.yml
   pull_request:
-    paths:
-      - SW/hygrometer/**
-      - SW/boards/local/bl54l15u_devkit/**
-      - SW/boards/local/bl54l15u_hygrometer/**
-      - SW/west/**
-      - SW/tidy.sh
-      - .github/workflows/hygrometer.yml
+    paths: *paths
 
 jobs:
   resolve-toolchain:
-    runs-on: ubuntu-24.04
-    outputs:
-      toolchain-tag: ${{ steps.tag.outputs.tag }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install west
-        run: pip3 install west
-
-      - name: Fetch NCS (nrf repo only)
-        working-directory: SW
-        run: west update --narrow -o=--depth=1 -n nrf
-
-      - name: Resolve toolchain Docker tag
-        id: tag
-        run: |
-          TAG=$(SW/west/ncs/nrf/scripts/print_toolchain_checksum.sh)
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+    uses: ./.github/workflows/ncs-toolchain.yml
 
   build:
     needs: resolve-toolchain

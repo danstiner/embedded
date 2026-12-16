@@ -2,39 +2,21 @@ name: Build soil_sensor
 
 on:
   push:
-    paths:
+    branches: [main]
+    paths: &paths
       - SW/soil_sensor/**
       - SW/boards/local/bl54l15u_devkit/**
+      - SW/boards/local/bl54l15u_partitions.dtsi
       - SW/west/**
+      - SW/tidy.sh
       - .github/workflows/soil_sensor.yml
+      - .github/workflows/ncs-toolchain.yml
   pull_request:
-    paths:
-      - SW/soil_sensor/**
-      - SW/boards/local/bl54l15u_devkit/**
-      - SW/west/**
-      - .github/workflows/soil_sensor.yml
+    paths: *paths
 
 jobs:
   resolve-toolchain:
-    runs-on: ubuntu-24.04
-    outputs:
-      toolchain-tag: ${{ steps.tag.outputs.tag }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install west
-        run: pip3 install west
-
-      - name: Fetch NCS (nrf repo only)
-        working-directory: SW
-        run: west update --narrow -o=--depth=1 -n nrf
-
-      - name: Resolve toolchain Docker tag
-        id: tag
-        run: |
-          TAG=$(SW/west/ncs/nrf/scripts/print_toolchain_checksum.sh)
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+    uses: ./.github/workflows/ncs-toolchain.yml
 
   build:
     needs: resolve-toolchain
@@ -64,9 +46,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/.ccache
-          key: ${{ runner.os }}-ccache-soil_sensor-${{ matrix.name }}-${{ github.sha }}
+          key: ${{ runner.os }}-ccache-soil_sensor-${{ matrix.revision }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-ccache-soil_sensor-${{ matrix.name }}-
+            ${{ runner.os }}-ccache-soil_sensor-${{ matrix.revision }}-
             ${{ runner.os }}-ccache-soil_sensor-
             ${{ runner.os }}-ccache-
 
@@ -93,16 +75,7 @@ jobs:
 
       - name: Run clang-tidy
         working-directory: SW
-        run: |
-          # Strip GCC-only flags that clang-tidy chokes on (workaround until LLVM 22)
-          sed -e 's/-fno-printf-return-value//g' \
-              -e 's/-fno-reorder-functions//g' \
-              -e 's/-mfp16-format=ieee//g' \
-              -e 's/--param=min-pagesize=0//g' \
-              -e 's/--specs=picolibc\.specs//g' \
-              build/soil_sensor/compile_commands.json > /tmp/compile_commands.json
-          find soil_sensor/src soil_sensor/drivers -name '*.c' -o -name '*.cpp' -o -name '*.h' \
-            | xargs clang-tidy -p /tmp --warnings-as-errors='*'
+        run: ./tidy.sh build "$(pwd)/soil_sensor/" soil_sensor
 
       - name: Show ccache stats
         if: always()
