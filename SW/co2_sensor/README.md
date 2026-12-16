@@ -23,3 +23,6 @@ fabric. Going back needs `tools/matter/provisioning/provision.py --flash` and re
 
 Short press while not joined restarts network steering; a 6 s hold factory resets
 (leaves the network and erases the Zigbee NVRAM).
+
+After an update that changes the device type or clusters, remove the device in ZHA and
+pair it again: ZHA keeps what it learned at the first interview.
